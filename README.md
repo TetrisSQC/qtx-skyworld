@@ -4,7 +4,7 @@ A flight sim written by Claude Opus 5.5 in Quartex Pascal.
 
 Runs in the browser and renders with **WebGPU**. No plugins, no installation: the whole world is streamed from public map services.
 
-![SkyWorld](screenshot.png)
+![SkyWorld](screenshot.jpg)
 
 ## Features
 
