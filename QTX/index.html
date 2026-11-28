@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>SkyWorld Flight Simulator</title>
+  <link rel="stylesheet" href="./app.css" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#0b1220" />
+  <meta name="description" content="Open-World-Flugsimulator im Browser (WebGPU)" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="SkyWorld" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  </head>
+<body>
+  <canvas id="gfx"></canvas>
+
+  <div id="hud" hidden>
+    <div class="tape" id="hud-left"></div>
+    <div class="tape" id="hud-right"></div>
+    <div id="hud-bottom"></div>
+    <div id="hud-status"></div>
+  </div>
+
+  <pre id="perf" hidden></pre>
+  <div id="mhud" hidden><small id="mh-title"></small><b id="mh-obj"></b><span id="mh-nav"></span><em id="mh-msg"></em></div>
+  <div id="mresult" hidden>
+    <div class="mr-box">
+      <h2 id="mr-title"></h2>
+      <div id="mr-stars"></div>
+      <p id="mr-why"></p>
+      <ul id="mr-notes"></ul>
+      <div class="mr-btns">
+        <button type="button" class="sw-btn" id="mr-again">Nochmal</button>
+        <button type="button" class="sw-btn ghost" id="mr-free">Weiterfliegen</button>
+        <button type="button" class="sw-btn ghost" id="mr-menu">Zu den Missionen</button>
+      </div>
+    </div>
+  </div>
+  <div id="loading" hidden><div class="spinner"></div><span id="loading-text">Lade Gelände …</span><small id="loading-sub"></small><div id="loading-bar" hidden><i></i></div></div>
+
+  <!-- Main menu (also the pause menu): over the live world, ui.js fills the icons -->
+  <div id="menu" class="sw">
+    <header class="sw-top">
+      <div class="sw-logo">
+        <span class="sw-logo-mark" data-icon="wing"></span>
+        <span class="sw-logo-text"><b>Sky<i>World</i></b><small>FLIGHT SIMULATOR</small></span>
+      </div>
+      <div class="sw-topr">
+      <button type="button" class="sw-round" data-go="info" title="Über SkyWorld" aria-label="Über SkyWorld"><span data-icon="info"></span></button>
+      <div class="sw-user">
+        <button type="button" class="sw-user-go" data-go="career" title="Karriere und Flugbuch" aria-label="Karriere"><span data-icon="user"></span><small id="pilot-lic"></small></button>
+        <input id="pilot" maxlength="24" spellcheck="false" aria-label="Pilotenname" title="Pilotenname (klicken zum Ändern)" />
+      </div>
+      </div>
+    </header>
+
+    <main class="sw-main">
+      <section class="sw-left">
+        <!-- the cards -->
+        <div class="sw-cards" data-pane="home">
+          <button type="button" class="sw-card primary" id="card-continue"><span data-icon="play"></span><span class="t"><b>Fortfahren</b><small id="continue-sub">Aktuelle Szenerie</small></span><span data-icon="chev"></span></button>
+          <button type="button" class="sw-card" data-go="scenery"><span data-icon="globe"></span><span class="t"><b>Neue Szenerie</b><small>Welt entdecken</small></span><span data-icon="chev"></span></button>
+          <button type="button" class="sw-card" id="card-fly"><span data-icon="plane"></span><span class="t"><b>Flug starten</b><small id="fly-sub">Schnellflug</small></span><span data-icon="chev"></span></button>
+          <button type="button" class="sw-card" data-go="hangar"><span data-icon="hangar"></span><span class="t"><b>Hangar</b><small id="hangar-sub">Flugzeuge und FlightGear-Import</small></span><span data-icon="chev"></span></button>
+          <button type="button" class="sw-card" data-go="missions"><span data-icon="route"></span><span class="t"><b>Missionen</b><small id="card-missions-sub">Herausforderungen meistern</small></span><span data-icon="chev"></span></button>
+          <button type="button" class="sw-card" data-go="career"><span data-icon="bars"></span><span class="t"><b>Karriere</b><small id="career-sub">Deine Pilotenlaufbahn</small></span><span data-icon="chev"></span></button>
+          <button type="button" class="sw-card" data-go="settings"><span data-icon="gear"></span><span class="t"><b>Einstellungen</b><small>Grafik, Audio, Steuerung</small></span><span data-icon="chev"></span></button>
+          <button type="button" class="sw-card" data-go="quit"><span data-icon="exit"></span><span class="t"><b>Beenden</b><small id="quit-sub">Auf Wiedersehen</small></span><span data-icon="chev"></span></button>
+        </div>
+
+        <!-- new scenery: the world map (worldmap.js), airport or free point, start options -->
+        <div class="sw-pane sw-mappane" data-pane="scenery" hidden>
+          <div class="sw-pane-head">
+            <button type="button" class="sw-back" data-go="home" aria-label="Zurück"><span data-icon="back"></span></button>
+            <h2>Neue Szenerie</h2>
+            <label class="sw-search"><span data-icon="search"></span><input id="apt-q" autocomplete="off" spellcheck="false" placeholder="Flughafen suchen (ICAO, IATA, Name, Stadt)" value="" /></label>
+          </div>
+          <div class="sw-mapwrap">
+            <div class="sw-map">
+              <canvas id="map"></canvas>
+              <ul id="apt-list" hidden></ul>
+              <div class="sw-mapctl">
+                <button type="button" id="map-in" title="Hineinzoomen"><span data-icon="plus"></span></button>
+                <button type="button" id="map-out" title="Herauszoomen"><span data-icon="minus"></span></button>
+                <button type="button" id="map-labels" class="on" title="Grenzen und Ortsnamen"><span data-icon="layers"></span></button>
+              </div>
+              <p class="sw-maphint">Flughafen anklicken oder irgendwo in die Karte klicken für einen Luftstart</p>
+            </div>
+            <div class="sw-mapside">
+              <div class="sw-regions" id="regions"></div>
+              <div class="sw-selcard">
+                <small id="sel-kind">Flughafen</small>
+                <b id="sel-name">–</b>
+                <span id="sel-meta"></span>
+              </div>
+              <div id="sel-apt">
+                <label>Startbahn <select id="rwy"></select></label>
+                <label class="row"><input type="checkbox" id="air-start" /> Anflug (8 km vor der Bahn, 3°-Gleitpfad)</label>
+                <label class="row"><input type="checkbox" id="cold" /> Kalt und dunkel (Motor aus)</label>
+              </div>
+              <div id="sel-free" hidden>
+                <label>Höhe über Grund <output id="free-alt-v">3000 ft</output>
+                  <input type="range" id="free-alt" min="500" max="12000" step="100" value="3000" /></label>
+                <label>Kurs <output id="free-hdg-v">000°</output>
+                  <input type="range" id="free-hdg" min="0" max="359" step="1" value="0" /></label>
+                <p class="sub">Den Pfeil auf der Karte an der Spitze ziehen, um den Kurs zu drehen.</p>
+              </div>
+              <div class="field">Lackierung: <span id="livery-name"></span>
+                <div id="livery" class="livery" role="radiogroup" aria-label="Lackierung"></div>
+              </div>
+              <button type="button" class="sw-btn" id="map-go"><span data-icon="play"></span> Hier starten</button>
+              <div class="sw-recent" id="recent-box" hidden><h3>Zuletzt geflogen</h3><div id="recent"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- settings -->
+        <div class="sw-pane" data-pane="settings" hidden>
+          <div class="sw-pane-head"><button type="button" class="sw-back" data-go="home" aria-label="Zurück"><span data-icon="back"></span></button><h2>Einstellungen</h2></div>
+          <div class="sw-subtabs" role="tablist">
+            <button type="button" class="on" data-sub="gfx">Grafik</button>
+            <button type="button" data-sub="wx">Wetter</button>
+            <button type="button" data-sub="keys">Steuerung</button>
+            <button type="button" data-sub="bind">Belegung</button>
+            <button type="button" data-sub="atc">Funk</button>
+          </div>
+          <div class="sw-pane-body">
+          <div class="sw-sub" data-sub="gfx">
+          <div class="opts">
+            <label class="row"><input type="checkbox" id="opt-roads" checked /> Straßen</label>
+            <label class="row"><input type="checkbox" id="opt-cars" checked /> Verkehr</label>
+            <label class="row"><input type="checkbox" id="opt-airfields" checked /> Flugplätze</label>
+          </div>
+          <p class="sub">Gebäude, Bäume, Wolken und Ton schaltest du rechts unter „Wetter &amp; Zeit“.</p>
+          <label>Grafikqualität
+            <select id="opt-quality">
+              <option value="high">Hoch</option>
+              <option value="medium">Mittel (schneller)</option>
+              <option value="low">Niedrig (am schnellsten)</option>
+            </select>
+          </label>
+          <label>Renderskala (weniger = schneller)
+            <select id="opt-scale">
+              <option value="1">100 %</option>
+              <option value="0.85">85 %</option>
+              <option value="0.75">75 %</option>
+              <option value="0.66">66 %</option>
+              <option value="0.5">50 %</option>
+            </select>
+          </label>
+          <label>Kantenglättung
+            <select id="opt-msaa">
+              <option value="4">4× MSAA</option>
+              <option value="1">Aus (schneller)</option>
+            </select>
+          </label>
+          <p class="sub" id="msaa-note" hidden>Wird nach dem Neuladen aktiv. <button type="button" class="sw-btn ghost" id="msaa-reload">Jetzt neu laden</button></p>
+          <label class="row"><input type="checkbox" id="opt-perf" /> Leistungsanzeige (auch F9)</label>
+          <button type="button" class="sw-btn ghost" id="bench">Leistungstest (ca. 20 s)</button>
+          </div>
+          <div class="sw-sub" data-sub="wx" hidden>
+          <details id="menu-wx" open><summary>Alle Wetterregler</summary><div id="wx"></div></details>
+          </div>
+          <div class="sw-sub" data-sub="atc" hidden>
+            <label class="row"><input type="checkbox" id="opt-atc" /> Flugsicherung (ATC) im Flug</label>
+            <label class="row"><input type="checkbox" id="opt-atc-voice" /> Funksprüche vorlesen (englisch)</label>
+            <label>Stimme <select id="atc-voice"></select> <button type="button" class="sw-btn ghost" id="atc-voice-test">Probe</button></label>
+            <p class="sub">Die Stimmen kommen vom Browser und Betriebssystem. Auf dem Mac klingen die geladenen Stimmen „Premium“ oder „Erweitert“ viel natürlicher: Systemeinstellungen → Bedienungshilfen → Gesprochene Inhalte → Systemstimme → Stimmen verwalten, z. B. eine englische Siri- oder Premium-Stimme laden, danach den Browser neu starten.</p>
+            <label>Rufzeichen <input id="atc-cs" maxlength="8" spellcheck="false" /></label>
+            <p class="sub">Die Lotsen melden sich beim Anlassen, Start, Abflug, Anflug, bei der Landung und wenn du von einer zugewiesenen Höhe abweichst. Du wählst den richtigen Readback aus drei. <b>T</b> öffnet und schließt das Funkfenster, <b>2</b>, <b>3</b> und <b>4</b> wählen eine Antwort. Frequenzen sind ausgedacht, nicht für die echte Navigation.</p>
+          </div>
+          <div class="sw-sub" data-sub="keys" hidden>
+          <table class="keys">
+            <tr><td>W / S, ↑ ↓</td><td>Nicken</td></tr>
+            <tr><td>A / D, ← →</td><td>Rollen</td></tr>
+            <tr><td>Q / E</td><td>Seitenruder</td></tr>
+            <tr><td>Shift / Strg</td><td>Gas + / −</td></tr>
+            <tr><td>F / V</td><td>Klappen aus / ein</td></tr>
+            <tr><td>L</td><td>Fahrwerk</td></tr>
+            <tr><td>B / .</td><td>Bremsen / Parkbremse</td></tr>
+            <tr><td>Pos1 / Ende (Num 7 / 1)</td><td>Trimmung</td></tr>
+            <tr><td>Bild ↑ / ↓</td><td>Gemisch</td></tr>
+            <tr><td>I / O (halten) / 1</td><td>Zündung / Anlasser / Auto-Start</td></tr>
+            <tr><td>Einfg</td><td>Hauptschalter (Batterie)</td></tr>
+            <tr><td>[ / ]</td><td>Kursvorwahl (OBS) − / +</td></tr>
+            <tr><td>X / K</td><td>Höhenmesser auf QNH / Kurskreisel auf Kompass</td></tr>
+            <tr><td>J / U</td><td>NAV 1: nächste / vorige Station</td></tr>
+            <tr><td>, / M</td><td>ADF: nächstes / voriges Funkfeuer</td></tr>
+            <tr><td>C</td><td>Kamera (außen / Cockpit)</td></tr>
+            <tr><td>Maus ziehen, Rad</td><td>Umsehen, Zoom</td></tr>
+            <tr><td>Cockpit: Klick / halten / Rad</td><td>Schalter und Hebel bedienen (Zündschlüssel halten = Anlasser)</td></tr>
+            <tr><td>Mittlere Maustaste ziehen</td><td>Kopf zur Seite / nach vorn lehnen (Klick: zurück)</td></tr>
+            <tr><td>H / R / P, Esc</td><td>HUD / Neustart / Menü</td></tr>
+            <tr><td>Shift + M</td><td>Ton aus / an</td></tr>
+            <tr><td>T / 2 3 4</td><td>Funkfenster / Readback wählen</td></tr>
+          </table>
+          <p class="sub">Gamepad: Standard-Layout (linker Stick, LT/RT, A/B Gas, X Bremse, LB/RB Klappen). Tasten verlegen, Joystick, Pedale und Gashebel: Reiter „Belegung“.</p>
+          </div>
+          <div class="sw-sub" data-sub="bind" hidden>
+            <div id="bind-ui"></div>
+          </div>
+          </div>
+        </div>
+
+        <!-- about the app (about.js: version, picture) -->
+        <div class="sw-pane sw-about" data-pane="info" hidden>
+          <div class="sw-pane-head"><button type="button" class="sw-back" data-go="home" aria-label="Zurück"><span data-icon="back"></span></button><h2>Über SkyWorld</h2></div>
+          <div class="sw-pane-body">
+            <figure class="ab-hero" id="ab-hero">
+              <img id="ab-img" src="about.jpg" alt="" decoding="async" hidden />
+              <div class="ab-title"><b>SkyWorld</b><span>Flugsimulator im Browser · von Christian Hackbart</span><small id="ab-version"></small></div>
+            </figure>
+            <p>SkyWorld ist ein Open-World-Flugsimulator, der ganz im Browser läuft (WebGPU). Geflogen wird über der ganzen Welt: echtes Gelände, Satellitenbilder, Gebäude, Straßen, Flugplätze, Funkfeuer und Live-Wetter. SkyWorld ist der Browser-Port von <b>Fable Flight</b>, einem Flugsimulator in Rust.</p>
+            <h3>Flugzeuge</h3>
+            <p>Cessna 172RG, Robin DR 400/180, F/A-18C Hornet und Boeing 747-400, jedes mit eigenem Cockpit, dazu FlightGear-Flugzeuge aus dem Hangar (JSBSim und YASim), mit ihrem eigenen 3D-Modell und einem an unser Flugmodell angepassten Flugverhalten.</p>
+            <h3>Im Simulator</h3>
+            <ul class="ab-list">
+              <li>Missionen, Flugschule und Karriere mit Flugbuch</li>
+              <li>Flugfunk mit ATC, Navigation (VOR, ILS, NDB) und Autopilot</li>
+              <li>Wolken, Regen, Gewitter, Tag und Nacht</li>
+              <li>Offline spielbar, als App installierbar</li>
+            </ul>
+            <h3>Daten und Quellen</h3>
+            <p class="attr">Bilder: Esri World Imagery · Höhen: Mapzen Terrarium (AWS Open Data) · Flughäfen und Funkfeuer: OurAirports · Wetter: Open-Meteo · Karten: OpenFreeMap / OpenStreetMap · Nachtlichter: NASA Black Marble · Importierte Flugzeuge: ihre FlightGear-Autoren (meist GNU GPL)</p>
+            <h3>Entstehung</h3>
+            <p>SkyWorld, die Browser-Version, ist ein Projekt von <b>Christian Hackbart</b>.</p>
+            <p class="attr">Entwickelt mit Claude Fable 5.2, Opus 5.5 und anderen KI-Modellen. Fable Flight und SkyWorld sind Freizeitprojekte, kein zertifiziertes Trainingsgerät.</p>
+          </div>
+        </div>
+
+        <!-- not there yet -->
+        <!-- the hangar (hangar.js): aircraft, paint schemes, FlightGear import -->
+        <div class="sw-pane sw-mappane" data-pane="hangar" hidden>
+          <div class="sw-pane-head">
+            <button type="button" class="sw-back" data-go="home" aria-label="Zurück"><span data-icon="back"></span></button>
+            <h2>Hangar</h2>
+            <div class="sw-subtabs h-tabs" id="h-tabs" role="tablist">
+              <button type="button" class="on" data-htab="list">Flugzeuge</button>
+              <button type="button" data-htab="import">FlightGear importieren</button>
+            </div>
+          </div>
+          <div class="sw-mapwrap" id="h-list">
+            <div class="h-grid" id="h-grid"></div>
+            <div class="h-detail" id="h-detail"></div>
+          </div>
+          <div class="sw-mapwrap h-importwrap" id="h-import" hidden>
+            <div class="h-drop" id="h-drop">
+              <b>FlightGear-Flugzeug hierher ziehen</b>
+              <span>einen Flugzeug-Ordner (mit der <code>*-set.xml</code>) oder ein Zip aus FGAddon</span>
+              <div class="sw-mbtns">
+                <button type="button" class="sw-btn" id="h-pick-dir">Ordner wählen …</button>
+                <button type="button" class="sw-btn ghost" id="h-pick-zip">Zip wählen …</button>
+              </div>
+              <input type="file" id="h-dir" webkitdirectory multiple hidden />
+              <input type="file" id="h-zip" accept=".zip,application/zip" hidden />
+              <progress id="h-bar" max="1" value="0" hidden></progress>
+              <p class="h-status" id="h-status"></p>
+            </div>
+            <div class="h-help">
+              <h3>So geht's</h3>
+              <p>Die Dateien werden direkt von deiner Festplatte gelesen, nichts wird hochgeladen. Sie bleiben in diesem Browser gespeichert (IndexedDB).</p>
+              <h3>Was übernommen wird</h3>
+              <p><code>*-set.xml</code> mit allen eingebundenen XML-Dateien, das Flugmodell (JSBSim mit <code>Engines/</code> und <code>Systems/</code>, oder YASim), <code>Models/</code> mit <code>.ac</code>-Modellen und Texturen, das Vorschaubild.</p>
+              <h3>Was weggelassen wird</h3>
+              <p>Sounds, Nasal-Skripte, Splash-Bilder, Dokumentation, Tutorials und GUI (deren XML bleibt), sowie PDF, Blender-, Photoshop-, SVG- und HTML-Dateien.</p>
+              <h3>Grenzen</h3>
+              <p>Höchstens 1 GB und 20 000 Dateien pro Flugzeug, 128 MB pro Datei. Hubschrauber, Raketen und Elektroflugzeuge werden erkannt, aber nicht unterstützt.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- missions (mission_ui.js): the list, a map of the chosen one's route, its details -->
+        <div class="sw-pane sw-mappane" data-pane="missions" hidden>
+          <div class="sw-pane-head">
+            <button type="button" class="sw-back" data-go="home" aria-label="Zurück"><span data-icon="back"></span></button>
+            <h2>Missionen</h2>
+            <div class="sw-headbtns">
+              <button type="button" class="sw-btn ghost" id="m-import">Importieren …</button>
+              <button type="button" class="sw-btn" id="m-new"><span data-icon="plus"></span> Neue Mission</button>
+              <input type="file" id="m-file" accept=".json,application/json" hidden />
+            </div>
+          </div>
+          <div class="sw-mapwrap">
+            <div class="sw-mlist" id="m-list" role="listbox" aria-label="Missionen"></div>
+            <div class="sw-mcol">
+              <div class="sw-map"><canvas id="m-map"></canvas></div>
+              <div class="sw-mdetail" id="m-detail"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- the mission editor: click start, waypoints and goal on the map -->
+        <div class="sw-pane sw-mappane" data-pane="medit" hidden>
+          <div class="sw-pane-head">
+            <button type="button" class="sw-back" data-go="missions" aria-label="Zurück"><span data-icon="back"></span></button>
+            <h2>Missions-Editor</h2>
+            <div class="sw-headbtns">
+              <button type="button" class="sw-btn ghost" id="e-export">Exportieren</button>
+              <button type="button" class="sw-btn ghost" id="e-test"><span data-icon="play"></span> Testflug</button>
+              <button type="button" class="sw-btn" id="e-save">Speichern</button>
+            </div>
+          </div>
+          <div class="sw-mapwrap">
+            <div class="sw-map">
+              <canvas id="e-map"></canvas>
+              <div class="sw-tools" role="radiogroup" aria-label="Werkzeug">
+                <button type="button" data-tool="start" class="on"><i class="dot s"></i>Start</button>
+                <button type="button" data-tool="wp"><i class="dot w"></i>Wegpunkt</button>
+                <button type="button" data-tool="goal"><i class="dot g"></i>Ziel</button>
+              </div>
+              <p class="sw-maphint" id="e-hint">Start setzen: Flughafen anklicken (Startbahn) oder freien Punkt (Luftstart)</p>
+            </div>
+            <div class="sw-mapside sw-eside">
+              <label>Titel <input id="e-title" maxlength="80" /></label>
+              <label>Beschreibung <textarea id="e-desc" rows="3" maxlength="600"></textarea></label>
+              <div class="sw-grid2">
+                <label>Schwierigkeit <select id="e-diff"><option value="1">Leicht</option><option value="2">Mittel</option><option value="3">Schwer</option></select></label>
+                <label>Wetter <select id="e-wx"></select></label>
+              </div>
+              <h3>Start</h3>
+              <div id="e-start"></div>
+              <h3>Wegpunkte</h3>
+              <ol id="e-wps"></ol>
+              <h3>Ziel</h3>
+              <div id="e-goal"></div>
+              <h3>Bedingungen</h3>
+              <label>Uhrzeit <output id="e-tod-v"></output><input type="range" id="e-tod" min="0" max="24" step="0.25" /></label>
+              <div class="sw-grid2">
+                <label>Zeitlimit (min, 0 = keins) <input type="number" id="e-time" min="0" max="600" step="1" /></label>
+                <label>Max. Sinkrate (ft/min) <input type="number" id="e-vs" min="200" max="2000" step="50" /></label>
+              </div>
+              <p class="err" id="e-err"></p>
+            </div>
+          </div>
+        </div>
+        <!-- career (career.js, career_ui.js): profile, licences, badges, logbook -->
+        <div class="sw-pane sw-mappane" data-pane="career" hidden>
+          <div class="sw-pane-head">
+            <button type="button" class="sw-back" data-go="home" aria-label="Zurück"><span data-icon="back"></span></button>
+            <h2>Karriere</h2>
+            <div class="sw-headbtns">
+              <button type="button" class="sw-btn ghost" id="cr-export">Exportieren</button>
+              <button type="button" class="sw-btn ghost" id="cr-import">Importieren …</button>
+              <button type="button" class="sw-btn ghost" id="cr-reset">Zurücksetzen</button>
+              <input type="file" id="cr-file" accept=".json,application/json" hidden />
+            </div>
+          </div>
+          <div class="cr-confirm" id="cr-confirm" hidden>
+            <span>Alle Flüge, Abzeichen und Lizenzen löschen? Das lässt sich nicht rückgängig machen.</span>
+            <button type="button" class="sw-btn danger" id="cr-reset-yes">Ja, löschen</button>
+            <button type="button" class="sw-btn ghost" id="cr-reset-no">Abbrechen</button>
+          </div>
+          <p class="cr-msg" id="cr-msg"></p>
+          <div class="sw-pane-body cr-body" id="cr-body"></div>
+        </div>
+        <div class="sw-pane" data-pane="quit" hidden>
+          <div class="sw-pane-head"><button type="button" class="sw-back" data-go="home" aria-label="Zurück"><span data-icon="back"></span></button><h2>Beenden</h2></div>
+          <p id="quit-text">Simulator anhalten?</p>
+          <button type="button" class="sw-btn danger" id="quit-yes">Beenden</button>
+          <button type="button" class="sw-btn ghost" data-go="home">Abbrechen</button>
+        </div>
+      </section>
+
+      <aside class="sw-right">
+        <div class="sw-box-head"><span data-icon="sun"></span><h2>Wetter &amp; Zeit</h2><button type="button" class="sw-fold" id="wx-fold" aria-label="Einklappen"><span data-icon="up"></span></button></div>
+        <div class="sw-box-body" id="wx-body">
+          <div class="sw-sect sw-time">
+            <div class="sw-row"><span data-icon="clock"></span><span>Uhrzeit:</span><button type="button" id="tod-now" class="sw-now" title="Echte Uhrzeit und Datum am Ort (Sonnenzeit), läuft im Flug mit">Jetzt</button><input id="tod-val" type="time" step="900" /></div>
+            <input type="range" id="tod" min="0" max="24" step="0.25" value="11" />
+          </div>
+          <div class="sw-sect">
+            <div class="sw-row"><span data-icon="sunsmall"></span><span>Darstellung:</span></div>
+            <div class="opts tight">
+              <label class="row"><input type="checkbox" id="opt-buildings" checked /> Gebäude</label>
+              <label class="row"><input type="checkbox" id="opt-trees" checked /> Bäume</label>
+              <label class="row"><input type="checkbox" id="opt-clouds" checked /> Wolken</label>
+              <label class="row"><input type="checkbox" id="opt-sound" checked /> Ton</label>
+            </div>
+          </div>
+          <div class="sw-sect">
+            <div class="sw-row"><span>Lautstärke:</span></div>
+            <div class="sw-row"><span data-icon="volume"></span><input type="range" id="opt-volume" min="0" max="1" step="0.05" value="0.8" /></div>
+          </div>
+          <div class="sw-sect">
+            <div class="sw-row"><span data-icon="cloudrain"></span><span>Wetter:</span></div>
+            <select id="wx-preset"></select>
+            <div id="wx-preview"><canvas id="wx-canvas" width="308" height="116"></canvas><img id="wx-img" alt="" hidden /></div>
+          </div>
+          <button id="start" class="sw-start" disabled><span data-icon="play"></span>Starten</button>
+          <button id="install" class="sw-install" hidden><span data-icon="download"></span>Als App installieren</button>
+          <p id="err" class="err"></p>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="sw-bottom">
+      <div class="sw-scene">
+        <canvas id="scene-thumb" width="172" height="88"></canvas>
+        <div><small>Aktuelle Szenerie</small><b id="scene-name">–</b><span><span data-icon="pin"></span><span id="scene-place">–</span></span></div>
+      </div>
+      <div class="sw-stat"><canvas id="stat-wx" width="56" height="44"></canvas><div><b id="stat-temp">–</b><small id="stat-sky">–</small></div></div>
+      <div class="sw-stat"><span data-icon="mountain" class="big"></span><div><b id="stat-alt">–</b><small>Flughöhe (empfohlen)</small></div></div>
+      <div class="sw-sys">
+        <span><span data-icon="signal"></span><span id="stat-fps">– FPS</span></span>
+        <span><span data-icon="monitor"></span><span id="stat-res">–</span></span>
+        <button type="button" id="fullscreen" aria-label="Vollbild"><span data-icon="full"></span></button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="./index.js"></script>
+  <script>main()</script>
+</body>
+</html>
