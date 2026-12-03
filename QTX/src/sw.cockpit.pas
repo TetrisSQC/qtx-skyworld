@@ -1,4 +1,4 @@
-unit sw.cockpit;
+﻿unit sw.cockpit;
 
 // 1:1 port of NativeJS/src/cockpit.js
 // The clickable cockpit and the view from the left seat: ports of
@@ -98,6 +98,12 @@ begin
       @gMouse = Object.freeze([
         'prop_up', 'prop_down', 'cowl_open', 'cowl_close', 'brake_left', 'brake_right',
         'nav_next', 'nav_prev', 'adf_next', 'adf_prev', 'landing_lights', 'fuel_valve', 'fuel_next', 'fuel_prev',
+        // The A350's (hotspots.rs cockpit_action): its FCU's V/S, speed and A/THR
+        // (autopilot.js AP_ACTIONS without keys), ENG MASTER 1/2 and BAT 1/2 (the
+        // sim's one fuel control and one battery master), the ENG MODE selector
+        // and the EFIS range selector.
+        'ap_vs', 'ap_vs_up', 'ap_vs_down', 'ap_at', 'ap_spd_up', 'ap_spd_down',
+        'eng_master_1', 'eng_master_2', 'bat_1', 'bat_2', 'eng_mode', 'nd_range_up', 'nd_range_down',
       ]);
     end;
   result := gMouse;
@@ -144,6 +150,30 @@ begin
         fuel_valve: 'Kraftstoffwahlschalter',
         fuel_next: 'Nächster Tank',
         fuel_prev: 'Vorheriger Tank',
+        // (the autopilot's, autopilot.js AP_ACTIONS; the A350's FCU)
+        ap: 'Autopilot ein / aus',
+        ap_hdg: 'Autopilot: Kurs halten',
+        ap_nav: 'Autopilot: NAV 1 folgen',
+        ap_apr: 'Autopilot: ILS-Anflug',
+        ap_alt: 'Autopilot: Höhe halten',
+        ap_hdg_left: 'Kursmarke links',
+        ap_hdg_right: 'Kursmarke rechts',
+        ap_alt_down: 'Vorwahlhöhe tiefer',
+        ap_alt_up: 'Vorwahlhöhe höher',
+        ap_vs: 'Autopilot: Steigrate halten',
+        ap_vs_up: 'Steigrate höher',
+        ap_vs_down: 'Steigrate tiefer',
+        ap_at: 'Autothrottle ein / aus',
+        ap_spd_up: 'Sollgeschwindigkeit höher',
+        ap_spd_down: 'Sollgeschwindigkeit tiefer',
+        // (the A350's)
+        eng_master_1: 'ENG MASTER 1',
+        eng_master_2: 'ENG MASTER 2',
+        bat_1: 'BAT 1',
+        bat_2: 'BAT 2',
+        eng_mode: 'ENG MODE (IGN START)',
+        nd_range_up: 'ND-Bereich größer',
+        nd_range_down: 'ND-Bereich kleiner',
       });
     end;
   result := gLabels;

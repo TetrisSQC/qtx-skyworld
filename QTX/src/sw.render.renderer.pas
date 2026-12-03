@@ -1,4 +1,4 @@
-unit sw.render.renderer;
+﻿unit sw.render.renderer;
 
 // 1:1 port of NativeJS/src/render/renderer.js
 // WebGPU renderer for the web port: HDR forward pass (4x MSAA, reverse-Z
@@ -16,7 +16,7 @@ interface
 
 uses
   qtx.sysutils, sw.js, sw.math, sw.geo, sw.webgpu, sw.render.shaders, sw.render.clouds_wgsl,
-  sw.render.instruments, sw.water.ocean, sw.snowmap, sw.terrain.tilebuild, sw.airframe, sw.damage;
+  sw.render.instruments, sw.water.ocean, sw.snowmap, sw.terrain.tilebuild, sw.airframe, sw.damage, sw.render.bloom;
 
 const
   HDR = 'rgba16float';
@@ -33,9 +33,11 @@ type
   TRenderLayer = class
   public
     &label: String;
-    hasPrepare, hasResize, hasDrawOpaque, hasDrawTransparent, hasPost, hasDrawShadow: Boolean;
+    hasPrepare, hasResize, hasDrawOpaque, hasDrawTransparent, hasPost, hasDrawShadow, hasEncode: Boolean;
     // before encoding (uploads)
     procedure prepare(f: Variant); virtual;
+    // work on the GPU before anything is drawn (the canopy's drops)
+    procedure encode(enc, f: Variant); virtual;
     // after the targets change size
     procedure resize(w, h: Integer); virtual;
     // in the main pass, after terrain
@@ -48,6 +50,17 @@ type
     procedure drawShadow(pass: Variant; c: Integer; f: Variant); virtual;
   end;
   TRenderLayers = array of TRenderLayer;
+
+  // What the renderer reads of the canopy weather system (sw.canopy.system; it is a layer too).
+  TCanopyBase = class(TRenderLayer)
+  public
+    // its water map's view (the glass shader's binding 12)
+    mapView: Variant;
+    // The glass shader's P.canopy: film, refraction this frame, on (4 floats).
+    function planeVec(inside: Boolean): TVec; virtual; abstract;
+    // whether the drops bend the view this frame
+    function refractNow(inside: Boolean): Boolean; virtual; abstract;
+  end;
 
   TInterleaveFn = function(mesh: TMesh): Variant;
 
@@ -99,6 +112,18 @@ type
     pendingSize: Variant;
     // set by main: the paint scheme (Float32Array), surface detail, type, engines, the 747's title
     livery: Variant;
+    // no water on the canopy: dry texels (rg16float); the canopy weather system (setCanopy) or nil
+    dryView: Variant;
+    canopy: TCanopyBase;
+    // the drops' refraction (shaders fs_refract): its layout, sampler, the frame copy and group
+    refrLayout, clampSamp, hdrCopy, refrGroup, refrDist: Variant;
+    // the A350's display atlas (made when first flown) or null
+    disp350: Variant;
+    bloom: TBloom;
+    // false turns the bloom off (main sets it; undefined = on)
+    bloomOn: Variant;
+    // the texture behind the last setPlanePaint (main a350Paint)
+    lastPaintTex: Variant;
     planeDetail: Boolean;
     planeKind: Variant;
     planeEngine: Variant;
@@ -127,7 +152,19 @@ type
     function cascades(const cam, dir, sun: TVec): Variant;
     // One pair of pipelines per aircraft type (shaders `override KIND`), made when first drawn.
     function planePipesFor(kind: Integer): Variant;
+    // the canopy's drops bending the view (after the main pass; made when first needed)
+    function refractPipeFor(kind: Integer): Variant;
+    // the display atlas the aircraft being drawn is given (its kind: planeKind)
+    function dispFor: Variant;
     procedure setPlaneModel(model: TModel; interleave: TInterleaveFn);
+    // The aircraft's bind groups: {group, dispGroup} (the drawing one, and the one without the display atlas).
+    function planeGroups(poses, tears: Variant): Variant;
+    // Draw the aircraft on the GPU with these paint pictures from now on (a scheme picked in flight).
+    procedure setPaint(view: Variant);
+    // The canopy weather system: its water map goes to the glass shader. nil: none.
+    procedure setCanopy(sys: TCanopyBase);
+    // The drops' refraction (shaders fs_refract): over the glass, from a copy of the frame so far.
+    procedure drawCanopyRefraction(enc, f: Variant);
     // draw a frame (see the JS for f)
     procedure render(f: Variant);
   end;
@@ -148,10 +185,10 @@ const
   MAX_PIXELS = 2560 * 1600;
   // a new canvas size must hold this long before the targets are rebuilt
   RESIZE_SETTLE_MS = 250;
-  // floats (then 4: the title, u32; 12: the dent)
-  PLANE_UNIFORM = 16 + 4 + 24 + 32 + 4 + 8 + 4 + 8 + 4 + 12;
-  // two mat4 + four vec4 + spot[3] + shadow_vp[3] + csm
-  GLOBALS_SIZE = 16 * 4 * 2 + 16 * 4 + 16 * 3 + 16 * 4 * 3 + 16;
+  // floats (then 4: the title, u32; 12: the dent; 4: the canopy's water; 56: the A350's displays)
+  PLANE_UNIFORM = 16 + 4 + 24 + 32 + 4 + 8 + 4 + 8 + 4 + 12 + 4 + 56;
+  // two mat4 + four vec4 + spot[3] + shadow_vp[3] + csm + season + moon
+  GLOBALS_SIZE = 16 * 4 * 2 + 16 * 4 + 16 * 3 + 16 * 4 * 3 + 16 + 16 + 16;
 
 var
   FMSAA: Integer = 4;
@@ -208,6 +245,7 @@ end;
 { TRenderLayer }
 
 procedure TRenderLayer.prepare(f: Variant); begin end;
+procedure TRenderLayer.encode(enc, f: Variant); begin end;
 procedure TRenderLayer.resize(w, h: Integer); begin end;
 procedure TRenderLayer.drawOpaque(pass, f: Variant); begin end;
 procedure TRenderLayer.drawTransparent(pass, f: Variant); begin end;
@@ -364,12 +402,14 @@ begin
   // today's real snow cover round the camera (sw.snowmap; setSnowMap)
   snowTex := d.createTexture(O(['size', Arr([SNOW_N, SNOW_N]), 'format', 'rg8unorm', 'usage', TU_TEXTURE_BINDING or TU_COPY_DST, 'label', 'snow cover']));
   ground := O(['snow', Arr([0, 0, 1, 0]), 'nightLights', 1, 'wet', 0, 'waves', true]);
+  // (JS renderer.terrain = {ocean}: sw.terrain.world reads r.ocean itself)
   ocean := nil;
   try
     ocean := TOceanGpu.Create(d);
   except
     on e: Exception do ConsoleWarn('ocean: ' + e.Message);
   end;
+
   var oceanView: Variant;
   if Assigned(ocean) then oceanView := ocean.view
   else oceanView := d.createTexture(O(['size', Arr([1, 1, 6]), 'format', 'rgba16float', 'usage', TU_TEXTURE_BINDING])).createView(O(['dimension', '2d-array']));
@@ -443,11 +483,28 @@ begin
     O(['binding', 9, 'visibility', SS_FRAGMENT, 'texture', O(['sampleType', 'float', 'viewDimension', '2d-array'])]),
     O(['binding', 10, 'visibility', SS_FRAGMENT, 'sampler', NewObj]),
     // the breaks each pose slot is cut along (damage; shaders TearSlot)
-    O(['binding', 11, 'visibility', SS_FRAGMENT, 'buffer', O(['type', 'read-only-storage'])])])]));
+    O(['binding', 11, 'visibility', SS_FRAGMENT, 'buffer', O(['type', 'read-only-storage'])]),
+    // the water on the canopy (sw.canopy.system: its map, read by fs_glass and fs_refract)
+    O(['binding', 12, 'visibility', SS_FRAGMENT, 'texture', O(['sampleType', 'float'])])])]));
+  // no water on the canopy: dry texels (rg16float)
+  dryView := d.createTexture(O(['size', Arr([3, 1]), 'format', 'rg16float', 'usage', TU_TEXTURE_BINDING, 'label', 'dry canopy'])).createView();
+  canopy := nil;
+  // the drops' refraction (shaders fs_refract): the frame so far, the distance, a sampler
+  refrLayout := d.createBindGroupLayout(O(['entries', Arr([
+    O(['binding', 0, 'visibility', SS_FRAGMENT, 'texture', O(['sampleType', 'float'])]),
+    O(['binding', 1, 'visibility', SS_FRAGMENT, 'texture', O(['sampleType', 'unfilterable-float'])]),
+    O(['binding', 2, 'visibility', SS_FRAGMENT, 'sampler', NewObj])])]));
+  clampSamp := d.createSampler(O(['magFilter', 'linear', 'minFilter', 'linear', 'addressModeU', 'clamp-to-edge', 'addressModeV', 'clamp-to-edge']));
+  hdrCopy := JNull;
+  refrGroup := JNull;
+  refrDist := JNull;
   // 4 x 4 tiles of 512 (shaders DISP_TILE); a stand-in for the pass that draws it
   dispTex := d.createTexture(O(['size', Arr([2048, 2048]), 'format', 'rgba16float', 'usage', TU_RENDER_ATTACHMENT or TU_TEXTURE_BINDING, 'label', 'displays']));
   dispView := dispTex.createView();
   dispBlank := d.createTexture(O(['size', Arr([1, 1]), 'format', 'rgba16float', 'usage', TU_TEXTURE_BINDING, 'label', 'no displays'])).createView();
+  // The A350's six 3:2 display units want more texels than a 512 square tile:
+  // 3072 x 2048, laid out by shaders region350 (made when first flown).
+  disp350 := JNull;
   dispSamp := d.createSampler(O(['magFilter', 'linear', 'minFilter', 'linear']));
   // no paint picture: one texel a layer
   paintView := d.createTexture(O(['size', Arr([1, 1, 3]), 'format', 'rgba8unorm-srgb', 'usage', TU_TEXTURE_BINDING, 'label', 'no paint'])).createView(O(['dimension', '2d-array']));
@@ -487,7 +544,12 @@ begin
   var postMod := d.createShaderModule(ShaderDesc(POST, 'post'));
   postLayout := d.createBindGroupLayout(O(['entries', Arr([
     O(['binding', 0, 'visibility', SS_FRAGMENT, 'texture', O(['sampleType', 'unfilterable-float'])]),
-    O(['binding', 1, 'visibility', SS_FRAGMENT, 'buffer', O(['type', 'uniform'])])])]));
+    O(['binding', 1, 'visibility', SS_FRAGMENT, 'buffer', O(['type', 'uniform'])]),
+    O(['binding', 2, 'visibility', SS_FRAGMENT, 'texture', O(['sampleType', 'float'])]),
+    O(['binding', 3, 'visibility', SS_FRAGMENT, 'sampler', O(['type', 'filtering'])])])]));
+  bloom := TBloom.Create(d);
+  bloomOn := Undefined;
+  lastPaintTex := JNull;
   postPipe := d.createRenderPipeline(O([
     'label', 'post',
     'layout', d.createPipelineLayout(O(['bindGroupLayouts', Arr([postLayout])])),
@@ -551,8 +613,9 @@ begin
       'depthStencil', O(['format', DEPTH_FMT, 'depthWriteEnabled', false, 'depthCompare', 'greater']),
       'multisample', ms]));
   // the 747's displays into their atlas (and the Hornet's, ids 40..53)
+  // (and the A350's, ids 100..113, in an atlas of its own: dispFor)
   var display: Variant := JNull;
-  if (kind = 1) or (kind = 2) then
+  if (kind = 1) or (kind = 2) or (kind = 12) then
     display := d.createRenderPipeline(O([
       'label', 'displays',
       'layout', plLayout,
@@ -560,9 +623,41 @@ begin
       'fragment', O(['module', plMod, 'entryPoint', 'fs_display', 'targets', Arr([O(['format', 'rgba16float'])]), 'constants', constants]),
       'primitive', O(['topology', 'triangle-list'])]));
   var shadow := shadowPipeline('plane ' + IntToStr(kind), plLayout, vertex);
-  var pair := O(['opaque', opaque, 'glass', glass, 'display', display, 'plume', plume, 'shadow', shadow]);
+  var pair := O(['opaque', opaque, 'glass', glass, 'display', display, 'plume', plume, 'shadow', shadow, 'refract', JNull]);
   planePipes.set(kind, pair);
   result := pair;
+end;
+
+function TRenderer.refractPipeFor(kind: Integer): Variant;
+begin
+  var pair := planePipesFor(kind);
+  if Truthy(pair.refract) then exit(pair.refract);
+  var d := device;
+  var constants := O(['KIND', kind]);
+  var vertex := ObjAssign(ObjAssign(NewObj, plVertex), O(['constants', constants]));
+  pair.refract := d.createRenderPipeline(O([
+    'label', 'canopy refraction ' + IntToStr(kind),
+    'layout', d.createPipelineLayout(O(['bindGroupLayouts', Arr([globalsLayout, planeLayout, refrLayout])])),
+    'vertex', vertex,
+    'fragment', O([
+      'module', plMod,
+      'entryPoint', 'fs_refract',
+      'constants', constants,
+      'targets', Arr([O([
+        'format', HDR_FMT,
+        'blend', O([
+          'color', O(['srcFactor', 'src-alpha', 'dstFactor', 'one-minus-src-alpha', 'operation', 'add']),
+          'alpha', O(['srcFactor', 'zero', 'dstFactor', 'one', 'operation', 'add'])])])])]),
+    'primitive', O(['topology', 'triangle-list', 'cullMode', 'none'])]));
+  result := pair.refract;
+end;
+
+function TRenderer.dispFor: Variant;
+begin
+  if Integer(Coalesce(planeKind, 0)) <> 12 then exit(dispView);
+  if not Truthy(disp350) then
+    disp350 := device.createTexture(O(['size', Arr([3072, 2048]), 'format', 'rgba16float', 'usage', TU_RENDER_ATTACHMENT or TU_TEXTURE_BINDING, 'label', 'A350 displays'])).createView();
+  result := disp350;
 end;
 
 procedure TRenderer.resize;
@@ -607,11 +702,13 @@ begin
   distMs := JNull;
   var d := device;
   if MSAA > 1 then hdrMs := d.createTexture(O(['size', Arr([w, h]), 'format', HDR_FMT, 'sampleCount', MSAA, 'usage', TU_RENDER_ATTACHMENT]));
-  hdr := d.createTexture(O(['size', Arr([w, h]), 'format', HDR_FMT, 'usage', TU_RENDER_ATTACHMENT or TU_TEXTURE_BINDING]));
+  hdr := d.createTexture(O(['size', Arr([w, h]), 'format', HDR_FMT, 'usage', TU_RENDER_ATTACHMENT or TU_TEXTURE_BINDING or TU_COPY_SRC]));
   depth := d.createTexture(O(['size', Arr([w, h]), 'format', DEPTH_FMT, 'sampleCount', MSAA, 'usage', TU_RENDER_ATTACHMENT]));
   if MSAA > 1 then distMs := d.createTexture(O(['size', Arr([w, h]), 'format', DIST_FMT, 'sampleCount', MSAA, 'usage', TU_RENDER_ATTACHMENT]));
   dist := d.createTexture(O(['size', Arr([w, h]), 'format', DIST_FMT, 'usage', TU_RENDER_ATTACHMENT or TU_TEXTURE_BINDING]));
-  postGroup := d.createBindGroup(O(['layout', postLayout, 'entries', Arr([BindRes(0, hdr.createView()), BindBuffer(1, postUniform)])]));
+  bloom.resize(w, h, hdr);
+  postGroup := d.createBindGroup(O(['layout', postLayout, 'entries', Arr([BindRes(0, hdr.createView()), BindBuffer(1, postUniform),
+    BindRes(2, bloom.view), BindRes(3, bloom.sampler)])]));
   for var l in layers do if l.hasResize then l.resize(w, h);
 end;
 
@@ -704,6 +801,8 @@ begin
       if layer >= layers then
       begin
         me.paintView := t.createView(O(['dimension', '2d-array']));
+        // (the texture behind it, for a caller that keeps only one: main a350Paint)
+        me.lastPaintTex := t;
         exit(Resolved(me.paintView));
       end;
       if level >= mips then exit(step(layer + 1, 0));
@@ -914,18 +1013,73 @@ begin
   var poses := d.createBuffer(BufferDesc(slots * 64, BU_STORAGE or BU_COPY_DST));
   var tears := d.createBuffer(BufferDesc(slots * 48, BU_STORAGE or BU_COPY_DST));
   d.queue.writeBuffer(tears, 0, F32(slots * 12));
-  var entries := function (atlas: Variant): Variant
+  var gs := planeGroups(poses, tears);
+  plane := O(['dispGroup', gs.dispGroup, 'vbuf', vbuf, 'ibuf', ibuf, 'poses', poses, 'tears', tears, 'group', gs.group, 'draws', draws,
+    'n', model.pieces.Length, 'poseData', F32(slots * 16), 'tearData', F32(slots * 12), 'debris', 0, 'torn', false]);
+end;
+
+function TRenderer.planeGroups(poses, tears: Variant): Variant;
+begin
+  var d := device;
+  var mv: Variant;
+  if canopy <> nil then mv := OrElse(canopy.mapView, dryView) else mv := dryView;
+  var make := function (atlas: Variant): Variant
     begin
-      result := Arr([
+      result := d.createBindGroup(O(['layout', planeLayout, 'entries', Arr([
         BindBuffer(0, planeUniform), BindBuffer(1, poses), BindRes(2, noiseView), BindRes(3, &repeat),
         BindBuffer(4, font[0]), BindBuffer(5, font[1]), BindBuffer(6, font[2]),
-        BindRes(7, atlas), BindRes(8, dispSamp), BindRes(9, paintView), BindRes(10, paintSamp), BindBuffer(11, tears)]);
+        BindRes(7, atlas), BindRes(8, dispSamp), BindRes(9, paintView), BindRes(10, paintSamp), BindBuffer(11, tears),
+        BindRes(12, mv)])]));
     end;
-  var group := d.createBindGroup(O(['layout', planeLayout, 'entries', entries(dispView)]));
-  // (the same, without the atlas, for the pass that draws into it)
-  var dispGroup := d.createBindGroup(O(['layout', planeLayout, 'entries', entries(dispBlank)]));
-  plane := O(['dispGroup', dispGroup, 'vbuf', vbuf, 'ibuf', ibuf, 'poses', poses, 'tears', tears, 'group', group, 'draws', draws,
-    'n', model.pieces.Length, 'poseData', F32(slots * 16), 'tearData', F32(slots * 12), 'debris', 0, 'torn', false]);
+  var g := make(dispFor);
+  result := O(['group', g, 'dispGroup', make(dispBlank)]);
+end;
+
+procedure TRenderer.setPaint(view: Variant);
+begin
+  paintView := view;
+  if Truthy(plane) then ObjAssign(plane, planeGroups(plane.poses, plane.tears));
+end;
+
+procedure TRenderer.setCanopy(sys: TCanopyBase);
+begin
+  canopy := sys;
+  if Truthy(plane) then ObjAssign(plane, planeGroups(plane.poses, plane.tears));
+end;
+
+procedure TRenderer.drawCanopyRefraction(enc, f: Variant);
+begin
+  var d := device;
+  var P := plane;
+  var w := size[0];
+  var h := size[1];
+  if (not Truthy(hdrCopy)) or (Integer(hdrCopy.width) <> w) or (Integer(hdrCopy.height) <> h) then
+  begin
+    if Truthy(hdrCopy) then hdrCopy.destroy();
+    hdrCopy := d.createTexture(O(['size', Arr([w, h]), 'format', HDR_FMT, 'usage', TU_COPY_DST or TU_TEXTURE_BINDING, 'label', 'frame for the canopy']));
+    refrGroup := JNull;
+  end;
+  if (not Truthy(refrGroup)) or not SameValue(refrDist, dist) then
+  begin
+    refrDist := dist;
+    refrGroup := d.createBindGroup(O(['layout', refrLayout, 'entries', Arr([
+      BindRes(0, hdrCopy.createView()), BindRes(1, dist.createView()), BindRes(2, clampSamp)])]));
+  end;
+  enc.copyTextureToTexture(O(['texture', hdr]), O(['texture', hdrCopy]), Arr([w, h]));
+  var pass := enc.beginRenderPass(O(['label', 'canopy refraction', 'colorAttachments', Arr([O(['view', hdr.createView(), 'loadOp', 'load', 'storeOp', 'store'])])]));
+  pass.setPipeline(refractPipeFor(Integer(Coalesce(planeKind, 0))));
+  pass.setBindGroup(0, globalsGroup);
+  pass.setBindGroup(1, P.group);
+  pass.setBindGroup(2, refrGroup);
+  pass.setVertexBuffer(0, P.vbuf);
+  pass.setIndexBuffer(P.ibuf, 'uint32');
+  for var di := 0 to ArrLen(P.draws) - 1 do
+  begin
+    var dr := P.draws[di];
+    if Truthy(dr.trans) and (not Truthy(dr.plume)) and ((not Truthy(f.plane.visible)) or Truthy(f.plane.visible[dr.piece])) then
+      pass.drawIndexed(dr.count, 1, dr.first, dr.base, dr.piece);
+  end;
+  pass.&end();
 end;
 
 // ---------------------------------------------------------------- frame
@@ -946,6 +1100,10 @@ begin
   g.set(Arr([f.sun[0], f.sun[1], f.sun[2], f.sunI]), 36);
   g.set(Arr([f.time, exposure, 0.004, 0]), 40);
   if Truthy(f.spot) then g.set(f.spot, 48);
+  // the season on the vegetation (sw.season): turn, dormancy
+  if Truthy(f.season) then g.set(f.season, 112);
+  // the moon: direction, illuminance (main moonDir)
+  if Truthy(f.moon) then g.set(f.moon, 116);
   // the sun's shadow cascades (none at night: the sun is under the horizon)
   var sun := TVec(f.sun); var camUp := TVec(f.camUp);
   var sunUp := sun[0] * camUp[0] + sun[1] * camUp[1] + sun[2] * camUp[2];
@@ -967,7 +1125,10 @@ begin
     end;
   end;
   d.queue.writeBuffer(globals, 0, g);
-  d.queue.writeBuffer(postUniform, 0, F32(Arr([exposure, 0, 0, 0])));
+  // lights bloom more at night, when the eye is dark-adapted (post.wgsl finish: 0.035 by day, 0.06 at night)
+  var bloomK := 0.035 + 0.025 * (1 - Min(Max((sunUp + 0.1) / 0.2, 0), 1));
+  if SameValue(bloomOn, false) then bloomK := 0;
+  d.queue.writeBuffer(postUniform, 0, F32(Arr([exposure, bloomK, 0, 0])));
 
   var nTiles := Min(ArrLen(f.tiles), maxTileSlots);
   var tu := tileUData;
@@ -1058,6 +1219,14 @@ begin
     // a lasting dent (damage crumple), on the aircraft's own pieces only
     if Truthy(fp.dent) then u.set(fp.dent, 104);
     u[112] := plane.n;
+    // the water on the canopy (sw.canopy.system planeVec): film, refraction, on
+    if canopy <> nil then
+    begin
+      var cv := canopy.planeVec(Truthy(fp.inside));
+      u.set(Arr([cv[0], cv[1], cv[2], cv[3]]), 116);
+    end;
+    // the A350's display readings (shaders Plane.a350: Rust's cockpit globals rows 8..21)
+    if Truthy(fp.a350) then u.set(fp.a350, 120);
     d.queue.writeBuffer(planeUniform, 0, u);
     var P := plane; var pd := P.poseData; var n := Integer(P.n);
     for var i := 0 to n - 1 do pd.set(fp.poses[i], i * 16);
@@ -1121,6 +1290,8 @@ begin
   end;
   var tEnc := PerfNow;
   var enc := d.createCommandEncoder();
+  // work a layer does on the GPU before anything is drawn (the canopy's drops)
+  for var l in layers do if l.hasEncode then l.encode(enc, f);
   var clear := Arr([0, 0, 0, 1]);
   // the sun's transmittance for this frame's haze
   begin
@@ -1141,7 +1312,7 @@ begin
   if pl then pipes := planePipesFor(kind);
   if Truthy(pipes) and Truthy(pipes.display) then
   begin
-    var dp := enc.beginRenderPass(O(['label', 'displays', 'colorAttachments', Arr([O(['view', dispView, 'loadOp', 'clear', 'storeOp', 'store', 'clearValue', clear])])]));
+    var dp := enc.beginRenderPass(O(['label', 'displays', 'colorAttachments', Arr([O(['view', dispFor, 'loadOp', 'clear', 'storeOp', 'store', 'clearValue', clear])])]));
     dp.setPipeline(pipes.display);
     dp.setBindGroup(0, globalsGroup);
     dp.setBindGroup(1, plane.dispGroup);
@@ -1271,6 +1442,9 @@ begin
     end;
   pass.&end();
   for var l in layers do if l.hasPost then l.post(enc, f, O(['hdr', hdr, 'dist', dist]));
+  // the drops on the canopy bend all of it (the clouds, the rain): drawn last
+  if pl and (canopy <> nil) and canopy.refractNow(Truthy(f.plane.inside)) then drawCanopyRefraction(enc, f);
+  if not SameValue(bloomOn, false) then bloom.encode(enc);
 
   var post := enc.beginRenderPass(O(['colorAttachments', Arr([O(['view', ctx.getCurrentTexture().createView(), 'loadOp', 'clear', 'storeOp', 'store', 'clearValue', clear])])]));
   post.setPipeline(postPipe);

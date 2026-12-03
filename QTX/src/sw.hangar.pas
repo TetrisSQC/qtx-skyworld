@@ -1,4 +1,4 @@
-unit sw.hangar;
+﻿unit sw.hangar;
 
 // 1:1 port of NativeJS/src/hangar.js
 // The hangar (hangar_ui.rs): every aircraft with its picture, figures and
@@ -35,6 +35,8 @@ begin
       { id: 'dr400', name: 'Robin DR 400/180', img: 'dr400', fly: true, blurb: 'Französischer Holz-Viersitzer und Schleppflugzeug, 180 PS, festes Fahrwerk. Leicht an den Rudern, 60° Klappen für steile, kurze Landungen.', facts: { span: 8.72, area: 13.6, mass: 900, vne: 85.6 / KT, cruise: 62 / KT, engines: '1 × Kolben, 180 PS' } },
       { id: 'fa18', name: 'F/A-18C Hornet', img: 'fa18', fly: true, blurb: 'Zweistrahliger Trägerjäger, 15,5 t. Fly-by-Wire begrenzt auf 7,5 g; Leertaste Nachbrenner, / Bremsklappe. Anflug mit 135 kt.', facts: { span: 11.43, area: 37.16, mass: 15500, vne: 750, cruise: 180 / KT, engines: '2 × Turbofan mit Nachbrenner' } },
       { id: 'b747', name: 'Boeing 747-400', img: '747', fly: true, blurb: 'Vierstrahliges Großraumflugzeug, 290 t. Schwer und träge an den Rudern; Reise mit Mach 0,85, Anflug mit 150 kt.', facts: { span: 64.4, area: 541.2, mass: 290000, vne: 365, cruise: 'Mach 0,85', engines: '4 × Turbofan' } },
+      { id: 'heli', name: 'LH-2 Leichthubschrauber', img: 'heli', fly: true, blurb: 'Fiktiver zweisitziger Kolben-Hubschrauber der R22-Klasse. Pitch (Kollektiv) mit den Gas-Tasten, Steuerknüppel als Zyklik, Pedale für den Heckrotor; Schweben bei etwa 60 % Pitch, Autorotation bei Motorausfall.', facts: { span: 7.67, area: 46.2, mass: 590, vne: 102, cruise: 80, engines: '1 × Kolben, 124 PS' } },
+      { id: 'a350', name: 'Airbus A350-900', img: 'a350', fly: true, blurb: 'Zweistrahliges Langstrecken-Großraumflugzeug, 220 t. Fly-by-Wire mit Sidesticks; Reise mit Mach 0,85 in 35–43.000 ft, Vorflügel und Klappen 1/2/3/FULL, Anflug mit etwa 140 kt. Taste 6 (Kabinenhaube): Tür 1L.', facts: { span: 64.75, area: 442, mass: 220262, vne: 340, cruise: 'Mach 0,85', engines: '2 × Turbofan (Trent XWB-84)' } },
     ];
   end;
   result := gAircraft;

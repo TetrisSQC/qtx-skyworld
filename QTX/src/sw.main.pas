@@ -18,12 +18,17 @@ uses
   sw.airports, sw.places, sw.live, sw.proxy, sw.snowmap, sw.aircraft.spec, sw.plane,
   sw.aircraft.c172_spec, sw.aircraft.c172_model, sw.aircraft.dr400_spec, sw.aircraft.dr400_model,
   sw.aircraft.b747_spec, sw.aircraft.b747_ao, sw.aircraft.b747_deck, sw.aircraft.fa18_spec,
-  sw.aircraft.fa18_model, sw.aircraft.fa18_pit, sw.airframe, sw.aircraft.liveries, sw.render.instruments,
+  sw.aircraft.fa18_model, sw.aircraft.fa18_pit,
+  // (early: what they export that other units have too resolves to those)
+  sw.aircraft.a350_spec, sw.aircraft.heli_spec, sw.aircraft.heli_model, sw.aircraft.a350_model, sw.aircraft.a350_deck,
+  sw.airframe, sw.aircraft.liveries, sw.render.instruments,
   sw.pose, sw.storm, sw.weather, sw.render.clouds, sw.render.precip, sw.render.airfield, sw.weather_ui,
   sw.detail.layer, sw.gauges, sw.cockpit, sw.audio.params, sw.audio.audio, sw.worldmap, sw.mission_ui, sw.hangar,
   sw.career, sw.career_ui, sw.fg.store, sw.fg.model, sw.pwa, sw.atc, sw.minimap, sw.controls_ui, sw.autopilot,
   sw.tutorial, sw.ui, sw.about, sw.touch, sw.damage, sw.crash, sw.destruct, sw.render.rubble,
   sw.birds, sw.render.birds, sw.particles, sw.render.particles, sw.render.ao, sw.nav, sw.workers,
+  sw.mvt, sw.canopy.config, sw.canopy.rain_effect, sw.canopy.system, sw.season, sw.skyglow, sw.turbines, sw.checklist, sw.checklist_ui,
+  sw.replay, sw.flightsave, sw.flights_ui, sw.apbar_ui, sw.aitraffic, sw.ground, sw.ground_ui, sw.wake, sw.airfield.models,
   // (last: its distM and bearing are the ones main.js imports)
   sw.mission;
 
@@ -40,7 +45,7 @@ function DT: Float; begin result := RT(1) / 120; end; // physics step (s)
 function KT: Float; begin result := 0.514444; end;
 function FT: Float; begin result := 0.3048; end;
 function EXPOSURE: Float; begin result := 0.35; end;
-function SPOT_GAIN: Float; begin result := RT(6) / 0.35; end;
+function SPOT_GAIN: Float; begin result := RT(8) / 0.35; end; // (5 * 1.6) / 0.35
 
 function El(const id: String): Variant;
 begin
@@ -167,6 +172,52 @@ var
   stCamAgl: Variant;
   stSettled: Boolean;
   stSettleT, stNoGroundT: Float;
+  stLastStart: Variant;
+  stIceNoteT: Float;
+  // time acceleration under the autopilot (apbar.rs RATES): 1, 2, 4, 8 or 16
+  stWarp: Float;
+  // the mouse yoke (game/input.rs mouse_stick): the pointer's offset from the centre is the stick, the wheel the throttle
+  stYoke: Boolean;
+  stYokeStick: TVec;
+  uiYokeDot: Variant;
+  // the replay being watched, or nil
+  stReplay: TPlayback;
+  // the last half hour of flying (sw.replay)
+  rec: TRecorder;
+  // pushback, jet bridge, fuel and boarding (sw.ground)
+  groundSvc: TGroundServices;
+  // the water on the canopy (sw.canopy.system), and the aircraft's velocity and smoothed acceleration it last saw
+  canopy: TCanopyWeatherSystem;
+  canopyLastVel: Variant;
+  canopyLastAcc: TVec;
+  // every wind turbine OpenStreetMap knows (sw.turbines), loaded once, drawn by the airfield layer
+  turbines: TTurbines;
+  turbineBase: Integer;
+  // the A350: its airframe asset, its model, and the paint picture in use (JS a350PaintNow)
+  a350Asset: Variant;
+  a350Model: TModel;
+  a350PaintUrl, a350PaintTex, a350PaintBusy, a350PaintView: Variant;
+  // city light in the air at night (JS glowMap)
+  glowWorker: Variant;
+  glowBusy: Boolean;
+  glowC, glowPending: Variant;
+  glowId: Integer;
+  glowRetry: Float;
+  // game-managed traffic between real airports; the real (ADS-B) traffic asked for
+  aiTraffic: TAiTraffic;
+  liveOn: Boolean;
+  // the wakes of the other aircraft about (sw.wake)
+  wakes: TWakes;
+  wakeT: Float;
+  // the panels made when first asked for (JS ui.checklist, ui.apBar, ui.ground, ui.replayBar, ui.flights)
+  uiChecklist: TChecklistPanel;
+  uiApBar: TApBar;
+  uiGround: TGroundPanel;
+  uiReplayBar: TReplayBar;
+  uiFlights: Variant;
+  uiThumbHold: Float;
+  uiThumbFirst, uiThumbKept: Boolean;
+  uiThumbFirstT, uiThumbKeptT: Float;
 
   renderer: TRenderer;
   world: TWorld;
@@ -190,6 +241,8 @@ var
   ckParams, ckCockpit, ckNav: Variant;
   ckVors: TVecArray;
   ckVorsAt, ckStepped: Float;
+  ckA350: Variant;
+  ckFltT0, ckFuRef: Float;
   // hot (main.js `hot`): the clickable cockpit
   hotControls, hotBounds, hotPress, hotWheelHold, hotLive, hotEl, hotCanvas: Variant;
   hotSteps: TWheelSteps;
@@ -265,6 +318,25 @@ procedure flying(&on: Boolean); forward;
 procedure note(const text: String); forward;
 procedure loadingNote(text: Variant; sub: String = ''; frac: Variant = nil; big: Boolean = true); forward;
 procedure useKit(id: String); forward;
+function simRate: Float; forward;
+function turbineWind: Variant; forward;
+procedure stepTurbines(dt: Float; const eye: TVec); forward;
+function a350Paint(livery: Variant): Variant; forward;
+procedure skyGlow(const eye: TVec); forward;
+procedure stepWakes(dt: Float); forward;
+procedure keepStatus(thumb: Variant = nil); forward;
+procedure canopyStep(dt: Float); forward;
+function intoWind(starts: Variant; windFrom: Float): Integer; forward;
+function moonDir(lon, hour: Float; realPhase: Boolean): TVec; forward;
+procedure mouseYoke(m: Variant); forward;
+function saveFlight(const name: String): String; forward;
+procedure loadFlight(s: Variant); forward;
+procedure startReplay; forward;
+procedure endReplay(flyOn: Boolean); forward;
+procedure apStep(const kind: String; d: Float); forward;
+function agl0(lat, lon, h: Float): Float; forward;
+procedure apRows; forward;
+procedure a350Rows(h, agl, hdg: Float); forward;
 procedure liveRefresh(latR, lonR: Float); forward;
 procedure radarRefresh(la, lo: Float); forward;
 procedure snowCover(const pos: TVec); forward;
@@ -374,6 +446,29 @@ begin
   stSettled := false;
   stSettleT := 0;
   stNoGroundT := 0;
+  stLastStart := JNull;
+  stIceNoteT := 0;
+  stWarp := 1;
+  stYoke := false;
+  stYokeStick := [0.0, 0.0];
+  uiYokeDot := JNull;
+  stReplay := nil;
+  rec := TRecorder.Create;
+  groundSvc := TGroundServices.Create;
+  canopy := nil;
+  canopyLastVel := JNull;
+  canopyLastAcc := [0.0, 0.0, 0.0];
+  turbines := TTurbines.Create;
+  turbineBase := -1;
+  a350Asset := JNull; a350Model := nil;
+  a350PaintUrl := JNull; a350PaintTex := JNull; a350PaintBusy := JNull; a350PaintView := JNull;
+  glowWorker := JNull; glowBusy := false; glowC := JNull; glowPending := JNull; glowId := 0; glowRetry := 0;
+  aiTraffic := TAiTraffic.Create(seed32);
+  liveOn := false;
+  wakes := TWakes.Create;
+  wakeT := 0;
+  uiChecklist := nil; uiApBar := nil; uiGround := nil; uiReplayBar := nil; uiFlights := JNull;
+  uiThumbHold := 0; uiThumbFirst := false; uiThumbKept := false;
   sound := TAudio.Create;
   camRight := [1.0, 0.0, 0.0];
   gauges := nil;
@@ -381,6 +476,7 @@ begin
   lamps := [];
   ckParams := F32(24); ckCockpit := F32(32); ckNav := F32(4);
   ckVors := []; ckVorsAt := -1e9; ckStepped := 0;
+  ckA350 := F32(56); ckFltT0 := -1; ckFuRef := -1;
   hotControls := NewArr; hotBounds := NewArr; hotPress := JNull; hotWheelHold := NewArr; hotLive := JNull; hotEl := JNull; hotCanvas := JNull;
   hotSteps := TWheelSteps.Create;
   hotHead := THead.Create;
@@ -488,8 +584,56 @@ begin
     begin
       if Assigned(detail) and detail.enabled and detail.treesOn then result := detail.treesNear(p, r) else result := NewArr;
     end;
+  var ob := function (a, b: Variant; r: Float): Variant
+    begin
+      if ArrLen(turbines.nearList) > 0 then result := turbines.hit(TVec(a), TVec(b), r, turbineWind) else result := JNull;
+    end;
   flyEnv := NewObj;
-  asm (@flyEnv).ground = @gr; (@flyEnv).groundNormal = @gn; (@flyEnv).building = @bl; (@flyEnv).treesNear = @tn; end;
+  asm (@flyEnv).ground = @gr; (@flyEnv).groundNormal = @gn; (@flyEnv).building = @bl; (@flyEnv).treesNear = @tn; (@flyEnv).obstacle = @ob; end;
+end;
+
+// ---------------------------------------------------------------- wind turbines
+// the wind the turbines feel: where it blows to (planet frame) and its speed at 100 m
+function turbineWind: Variant;
+begin
+  var w := weather.steady(plane.pos, 100);
+  var s := vlength(w);
+  var dir: TVec := [0.0, 0.0, 0.0];
+  if s > 1e-6 then dir := scale(w, 1 / s);
+  result := O(['dir', dir, 'speed', s]);
+end;
+
+procedure stepTurbines(dt: Float; const eye: TVec);
+begin
+  if not Assigned(airfields) then exit;
+  if (turbineBase < 0) and not Truthy(turbines.FLoading) then
+    turbines.load.then(procedure (ms: Variant) begin turbineBase := airfields.addModels(ms); end).catch(procedure (e: Variant)
+      begin
+        ConsoleWarn('wind turbines: ' + JStr(e.message));
+      end);
+  if turbineBase < 0 then exit;
+  turbines.step(dt, eye, lambda (la, lo: Float): Variant => world.ground(la, lo));
+  var up := normalize(eye);
+  var lon := posToLla(eye)[1];
+  var tb := turbines;
+  var boxed: Variant;
+  asm @boxed = @tb; end;
+  airfields.turb := O(['turbines', boxed, 'base', turbineBase, 'wind', turbineWind, 'time', PerfNow / 1000, 'night', dot(up, sunDir(lon, stTod)) < 0.02]);
+end;
+
+// ---------------------------------------------------------------- the ground services and the sim rate
+function groundAct(const a: String): Variant;
+begin
+  result := groundSvc.act(a, plane, function (const door, left: TVec): Variant
+    begin
+      if Assigned(airfields) then result := Coalesce(airfields.gateNear(door, left), JNull) else result := JNull;
+    end);
+end;
+
+// How many times real time the sim runs (game/ap.rs sim_rate): the chosen rate while the autopilot flies in the air, else 1.
+function simRate: Float;
+begin
+  if ap.on and (not plane.onGround) and not Truthy(stCrash) then result := stWarp else result := 1;
 end;
 
 // ---------------------------------------------------------------- the aircraft drawn
@@ -505,14 +649,19 @@ end;
 
 function isKit(const id: String): Boolean;
 begin
-  result := (id = 'c172') or (id = 'dr400') or (id = 'b747') or (id = 'fa18');
+  result := (id = 'c172') or (id = 'dr400') or (id = 'b747') or (id = 'fa18') or (id = 'heli') or (id = 'a350');
 end;
+
+function seesHeliV(const eye, d: TVec): Boolean; begin result := sw.aircraft.heli_model.seesInside(eye, d); end;
+function seesA350V(const eye, d: TVec): Boolean; begin result := sw.aircraft.a350_deck.seesInside(eye, d); end;
 
 function kitSpec(const id: String): Variant;
 begin
   if id = 'dr400' then result := DR400
   else if id = 'b747' then result := B747
   else if id = 'fa18' then result := FA18
+  else if id = 'heli' then result := HELI
+  else if id = 'a350' then result := A350
   else if id = 'c172' then result := C172
   else if Truthy(fgKits.get(id)) then result := fgKits.get(id).spec
   else result := JNull;
@@ -523,6 +672,8 @@ begin
   if id = 'dr400' then asm @result = @seesDr400; end
   else if id = 'b747' then asm @result = @seesB747; end
   else if id = 'fa18' then asm @result = @seesFa18; end
+  else if id = 'heli' then asm @result = @seesHeliV; end
+  else if id = 'a350' then asm @result = @seesA350V; end
   else if id = 'c172' then asm @result = @seesC172; end
   else if Truthy(fgKits.get(id)) then result := fgKits.get(id).seesInside
   else result := JNull;
@@ -539,12 +690,24 @@ begin
     o.pit := buildPit;
     result := buildFa18(fa18Asset, o);
   end
+  else if id = 'heli' then result := buildHeli
+  else if id = 'a350' then
+  begin
+    if not Assigned(a350Model) then
+    begin
+      var o: TA350Opts;
+      o.deck := buildDeck350;
+      a350Model := buildA350(a350Asset, o);
+    end;
+    result := a350Model;
+  end
   else result := asModel(fgKits.get(id).model);
 end;
 
 function kitPaintView(const id: String): Variant;
 begin
   if id = 'fa18' then result := fa18PaintView
+  else if id = 'a350' then result := a350PaintView
   else if isKit(id) then result := JNull
   else result := fgKits.get(id).paintView;
 end;
@@ -608,7 +771,76 @@ begin
             result := renderer.setPlanePaint(bm, Integer(paint.views));
           end).then(procedure (v: Variant) begin fa18PaintView := v; end);
       end);
+  end
+  else if id = 'a350' then
+  begin
+    // (its flight deck and occlusion take some 5 s to build: done here, once, with the note up)
+    var p := JPromiseCtor.resolve();
+    if not Truthy(a350Asset) then p := loadA350Model.then(procedure (a: Variant) begin a350Asset := a; end);
+    result := p.then(function (x: Variant): Variant
+      begin
+        var lv: Variant := Undefined;
+        if Assigned(uiLivery) then lv := uiLivery('a350');
+        result := a350Paint(lv);
+      end).then(function (x: Variant): Variant
+      begin
+        result := Undefined;
+        if Assigned(a350Model) then exit;
+        loadingNote('Airbus A350 wird vorbereitet …', 'Nur beim ersten Mal (einige Sekunden): Cockpit und Schattierung werden gebaut.', JNull);
+        result := NewPromise(procedure (res, rej: Variant) begin SetTimeout(procedure begin CallFn(res); end, 50); end).then(procedure (y: Variant)
+          begin
+            var o: TA350Opts;
+            o.deck := buildDeck350;
+            a350Model := buildA350(a350Asset, o);
+          end).finally(procedure begin loadingNote(JNull); end);
+      end);
   end;
+end;
+
+// The A350's paint pictures for a scheme (liveryPaint): the house scheme's
+// six views or an airline's uv picture, fetched when picked. Only the one in
+// use is kept on the GPU (a 4096x4096 picture with its mips is some 90 MB);
+// the kit's paint is switched once it is there.
+// (one fetch at a time; a newer pick waits for it, then goes on)
+function a350PaintWait: Variant;
+begin
+  if Truthy(a350PaintBusy) then result := a350PaintBusy.then(lambda (x: Variant): Variant => a350PaintWait)
+  else result := JPromiseCtor.resolve();
+end;
+
+function a350Paint(livery: Variant): Variant;
+begin
+  result := JPromiseCtor.resolve();
+  var id := '';
+  if not IsNullish(livery) then id := JStr(livery);
+  var lp := liveryPaint(id, 'a350');
+  if (not Truthy(lp)) or SameValue(a350PaintUrl, lp.url) then exit;
+  result := a350PaintWait.then(function (x: Variant): Variant
+    begin
+      result := Undefined;
+      if SameValue(a350PaintUrl, lp.url) then exit;
+      var job := JFetch(JStr(lp.url)).then(function (r: Variant): Variant
+        begin
+          if not Truthy(r.ok) then JSThrow('a350 paint: ' + JStr(r.status));
+          result := r.blob();
+        end).then(lambda (b: Variant): Variant => JWin.createImageBitmap(b)).then(function (bitmap: Variant): Variant
+        begin
+          var prevPaint := renderer.paintView;
+          result := renderer.setPlanePaint(bitmap, Integer(lp.views)).then(procedure (view: Variant)
+            begin
+              asm if ((@bitmap).close) (@bitmap).close(); end;
+              var old := a350PaintTex;
+              a350PaintTex := renderer.lastPaintTex;
+              a350PaintUrl := lp.url;
+              a350PaintView := view;
+              // (setPlanePaint makes it the paint bound next; keep what is drawn unless it is the A350)
+              if kitId = 'a350' then renderer.setPaint(view) else renderer.paintView := prevPaint;
+              if Truthy(old) then old.destroy();
+            end);
+        end);
+      a350PaintBusy := job;
+      result := job.finally(procedure begin a350PaintBusy := JNull; end);
+    end);
 end;
 
 // which model and paint a hangar id flies with (an imported FlightGear one: the Cessna's)
@@ -660,8 +892,9 @@ begin
   // (the paint pictures or textures it is drawn with: bound with the model)
   var pv := kitPaintView(id);
   if Truthy(pv) then renderer.paintView := pv else renderer.paintView := renderer.noPaintView;
-  renderer.setPlaneModel(model, interleave);
+  // (the kind first: it picks the display atlas the model is bound with)
   renderer.planeKind := kitKind(id);
+  renderer.setPlaneModel(model, interleave);
   hotControls := cockpitControls(kitSpec(id), model.pieces);
   hotBounds := blockers(model.pieces);
   kitId := id;
@@ -770,12 +1003,100 @@ begin
   snowWorker.postMessage(O(['at', c, 'base', base]));
 end;
 
+// City light in the air at night (sw.skyglow): a fresh map of the towns'
+// light round the camera whenever it has moved 25 km from the last one's
+// centre, built in a worker from public/night_lights.bin.
+procedure skyGlow(const eye: TVec);
+begin
+  var lla := posToLla(eye);
+  var la := lla[0]; var lo := lla[1];
+  if Assigned(clouds) then
+  begin
+    var g := world.ground(la, lo);
+    if Truthy(g) then clouds.glowGround := JNum(Coalesce(g.h, 0)) else clouds.glowGround := 0;
+  end;
+  var now := PerfNowS;
+  if glowBusy or (now < glowRetry) or not Assigned(clouds) then exit;
+  var c := llaToPos(la, lo, 0);
+  if Truthy(glowC) and (vlength(sw.math.sub(c, TVec(glowC))) < GLOW_MOVE) then exit;
+  if not Truthy(glowWorker) then
+  begin
+    glowWorker := SpawnWorker('skyglow');
+    glowWorker.onmessage := procedure (m: Variant)
+      begin
+        glowBusy := false;
+        if Truthy(m.data.error) then
+        begin
+          var er := m.data.error;
+          asm console.info('city light:', @er); end;
+          glowRetry := PerfNowS + 120;
+          exit;
+        end;
+        if JNum(m.data.id) = glowId then clouds.setGlow(m.data.px, glowPending);
+      end;
+  end;
+  glowBusy := true;
+  glowC := c;
+  glowPending := c;
+  glowId := glowId + 1;
+  var url: String;
+  asm @url = new URL('night_lights.bin', document.baseURI).href; end;
+  glowWorker.postMessage(O(['url', url, 'lat', deg(la), 'lon', deg(lo), 'id', glowId]));
+end;
+
+// ---------------------------------------------------------------- wake turbulence
+// the wakes of the other aircraft about (sw.wake): airport traffic and live traffic
+procedure stepWakes(dt: Float);
+begin
+  if (not Assigned(plane)) or not (dt > 0) then exit;
+  wakeT := wakeT + dt;
+  var sources: Variant;
+  if Assigned(airfields) then sources := airfields.wakeSources(plane.pos, 20000, JNull) else sources := NewArr;
+  if Assigned(airfields) and Assigned(airfields.live) then
+  begin
+    var types := TYPES;
+    var masses := TYPE_MASS;
+    for var i := 0 to ArrLen(live.planes) - 1 do
+    begin
+      var p := live.planes[i];
+      if vlength(sw.math.sub(TVec(p.pos), plane.pos)) > 20000 then continue;
+      var sz := Round(JNum(Coalesce(p.size, 0)));
+      var ty := types[Min(sz, ArrLen(types) - 1)];
+      sources.push(O(['id', 'live:' + JStr(p.hex), 'pos', p.pos, 'vel', p.vel, 'span', ty.span, 'mass', masses[Min(sz, masses.Length - 1)]]));
+    end;
+  end;
+  if Assigned(plane.air) then wakes.sigma := plane.air.sigmaW else wakes.sigma := 0;
+  var lla := posToLla(plane.pos);
+  var g0 := world.ground(lla[0], lla[1]);
+  var gh: Float := 0;
+  if Truthy(g0) then gh := JNum(Coalesce(g0.h, 0));
+  wakes.step(dt, wakeT, sources, function (const p: TVec; agl: Float): TVec
+    begin
+      result := weather.steady(p, agl);
+    end, function (const p: TVec): Variant
+    begin
+      var ll := posToLla(p);
+      var g := world.ground(ll[0], ll[1]);
+      if Truthy(g) then result := Coalesce(g.h, JNull) else result := JNull;
+    end, gh, plane.pos);
+  plane.wake := wakes.near(plane.pos, 150 + JNum(plane.spec.b), wakeT);
+end;
+
 // ---------------------------------------------------------------- real air traffic
-// ADS-B traffic round the aircraft (sw.live), asked for every few seconds while flying.
+// ADS-B traffic round the aircraft (sw.live), asked for every few seconds while
+// flying; game-managed traffic between real airports (sw.aitraffic), drawn with it.
 procedure liveTraffic(const pos: TVec; now, dt: Float);
 begin
   if (not Assigned(airfields)) or (not Assigned(airfields.live)) then exit;
+  // the game's own traffic, reported once a second like a receiver's
+  if aiTraffic.on and Truthy(airports) and (ArrLen(airports) > 0) and (dt > 0) then
+  begin
+    var ll := posToLla(pos);
+    var r := aiTraffic.step(dt, [deg(ll[0]), deg(ll[1])], airports);
+    if Truthy(r) then live.take(r, now);
+  end;
   live.step(now, dt);
+  if not liveOn then exit;
   if liveAskBusy or (now - liveAskAt < LIVE_PERIOD * (1 + Min(liveAskFails, 5))) then exit;
   liveAskBusy := true;
   liveAskAt := now;
@@ -840,6 +1161,91 @@ begin
   // (ambient occlusion: a full-screen pass of some forty look-ups a pixel, on high only)
   if Assigned(aoLayer) then aoLayer.enabled := shadows >= 2048;
   if known then birdLevel := k else birdLevel := 'high';
+end;
+
+// The menu's status bar from the last visit (statusBar keeps it), shown at
+// once while the world loads; the rest shimmers (style.css .sk) until filled.
+const STATUS_KEY = 'sw-status';
+function statusIds: TStrArray; begin result := ['scene-name', 'scene-place', 'stat-temp', 'stat-sky', 'stat-alt']; end;
+
+procedure prefillStatus;
+begin
+  var st: Variant := JNull;
+  asm try { @st = JSON.parse(localStorage.getItem(@STATUS_KEY) || 'null'); } catch (e) {} end;
+  if not Truthy(st) then exit;
+  for var id in statusIds do
+    if Truthy(st[id]) and Truthy(El(id)) and not Truthy(El(id).textContent) then El(id).textContent := st[id];
+  if Truthy(st.wx) then
+  begin
+    var w := st.wx;
+    asm
+      const img = new Image();
+      img.onload = () => { try { document.getElementById('stat-wx').getContext('2d').drawImage(img, 0, 0); } catch (e) {} };
+      img.src = @w;
+    end;
+  end;
+  if Truthy(st.thumb) then
+  begin
+    var th := st.thumb;
+    var img: Variant;
+    asm
+      @img = new Image();
+      (@img).onload = () => { try { document.getElementById('scene-thumb').getContext('2d').drawImage(@img, 0, 0); } catch (e) {} };
+    end;
+    // (the live picture waits until there is more of the world to see than the kept one)
+    uiThumbHold := PerfNowS + 8;
+    img.src := th;
+  end;
+end;
+
+procedure keepStatus(thumb: Variant = nil);
+begin
+  var ids := statusIds;
+  var texts := NewArr;
+  for var id in ids do texts.push(El(id).textContent);
+  var th: Variant := JNull;
+  if Truthy(thumb) then th := thumb;
+  asm
+    try {
+      const st = JSON.parse(localStorage.getItem(@STATUS_KEY) || '{}');
+      (@ids).forEach((id, i) => (st[id] = (@texts)[i]));
+      if (@th) st.thumb = @th;
+      st.wx = document.getElementById('stat-wx').toDataURL('image/png');
+      localStorage.setItem(@STATUS_KEY, JSON.stringify(st));
+    } catch (e) {}
+  end;
+end;
+
+// the canopy's rain settings in the menu (kept in this browser)
+procedure canopyUi;
+begin
+  var cOn := El('opt-canopy'); var q := El('opt-canopy-q'); var mode := El('opt-canopy-mode'); var amt := El('opt-canopy-amt');
+  if (not Truthy(cOn)) or not Assigned(canopy) then exit;
+  var c := canopy.cfg;
+  cOn.checked := c.&on;
+  q.value := c.quality;
+  mode.value := c.mode;
+  amt.value := JStr(c.amount);
+  var lbl := procedure
+    begin
+      var l := El('opt-canopy-amt-l');
+      if Truthy(l) then
+      begin
+        if JStr(mode.value) = 'manual' then l.textContent := 'Regenmenge' else l.textContent := 'Stärke (Mitte = wie das Wetter)';
+      end;
+      q.disabled := not Truthy(cOn.checked);
+      mode.disabled := not Truthy(cOn.checked);
+      amt.disabled := not Truthy(cOn.checked);
+    end;
+  var apply := procedure (e: Variant)
+    begin
+      var n := O(['on', Truthy(cOn.checked), 'quality', q.value, 'mode', mode.value, 'amount', JNum(amt.value)]);
+      canopy.setConfig(n);
+      saveCanopyConfig(procedure (const k, v: String) begin keepSet(k, v); end, n);
+      lbl();
+    end;
+  asm (@cOn).onchange = (@q).onchange = (@mode).onchange = @apply; (@amt).oninput = @apply; end;
+  lbl();
 end;
 
 procedure perfOn(&on: Boolean);
@@ -928,6 +1334,12 @@ begin
     if Truthy(opts.after) then opts.after(l) else opts.append(l);
   end;
   var safari := isSafari;
+  // the water on the canopy (sw.canopy.system): its drops run on the GPU before the frame
+  canopy := TCanopyWeatherSystem.Create(renderer.device, loadCanopyConfig(function (const k: String): Variant begin result := keep(k); end, PHONE));
+  canopy.&label := 'Scheibe';
+  renderer.layers.Add(canopy);
+  canopy.attach(renderer);
+  canopyUi;
   if Truthy(El('opt-quality')) then
   begin
     var q := keep('sw-quality');
@@ -1008,17 +1420,38 @@ begin
   El('opt-airfields').onchange := procedure (e: Variant) begin airfields.enabled := Truthy(e.target.checked); end;
   // real air traffic (ADS-B, kept; on unless switched off)
   begin
-    var liveOn := procedure (v: Boolean)
+    // the AI traffic's switch beside the real traffic's (made here if the page lacks it)
+    if not Truthy(El('opt-ai')) then
+    begin
+      var l := JDoc.createElement('label');
+      l.className := 'row';
+      l.title := 'Erfundene Linien-, Regional- und Kleinflugzeuge zwischen echten Flughäfen';
+      l.innerHTML := '<input type="checkbox" id="opt-ai" checked /> KI-Verkehr';
+      El('opt-live').closest('label').after(l);
+    end;
+    var trafficOn := procedure
       begin
-        if v then airfields.live := live else airfields.live := nil;
-        if not v then live.clear;
+        liveOn := Truthy(El('opt-live').checked);
+        aiTraffic.on := Truthy(El('opt-ai').checked);
+        if liveOn or aiTraffic.on then airfields.live := live else airfields.live := nil;
+        // (what is switched off goes from the sky)
+        var lo := liveOn; var ao := aiTraffic.on;
+        var ps := live.planes;
+        asm @ps = (@ps).filter((p) => (p.hex.startsWith('~ai') ? @ao : @lo)); end;
+        live.planes := ps;
       end;
     El('opt-live').checked := JStr(keep('sw-live')) <> '0';
-    liveOn(Truthy(El('opt-live').checked));
+    El('opt-ai').checked := JStr(keep('sw-ai')) <> '0';
+    trafficOn();
     El('opt-live').onchange := procedure (e: Variant)
       begin
-        liveOn(Truthy(e.target.checked));
         if Truthy(e.target.checked) then keepSet('sw-live', '1') else keepSet('sw-live', '0');
+        trafficOn();
+      end;
+    El('opt-ai').onchange := procedure (e: Variant)
+      begin
+        if Truthy(e.target.checked) then keepSet('sw-ai', '1') else keepSet('sw-ai', '0');
+        trafficOn();
       end;
   end;
   El('opt-birds').onchange := procedure (e: Variant) begin birdLayer.enabled := Truthy(e.target.checked); end;
@@ -1086,6 +1519,9 @@ begin
     Object.defineProperty(@ff, 'gauges', { get: () => @gauges });
     Object.defineProperty(@ff, 'model', { get: () => @model });
     Object.defineProperty(@ff, 'input', { get: () => @input });
+    Object.defineProperty(@ff, 'precip', { get: () => @precip });
+    Object.defineProperty(@ff, 'airfields', { get: () => @airfields });
+    Object.defineProperty(@ff, 'canopy', { get: () => @canopy });
     window.ff = @ff;
   end;
   // radio navigation stations (VOR / NDB); the ILS come from the airports
@@ -1127,6 +1563,7 @@ end;
 
 function boot: Variant;
 begin
+  prefillStatus;
   var canvas := El('gfx');
   var crashed := crashDowngrade;
   // anti-aliasing is fixed when the pipelines are made: read the choice first (phones: off)
@@ -1328,6 +1765,7 @@ var
   followNow: procedure (force: Boolean; lonDeg: Variant);
   showSel: procedure (a: Variant);
   pick: procedure (a: Variant; fly: Boolean);
+  windRunway: procedure;
   showFree: procedure;
   pickPoint: function (lat, lon, heading: Float; alt: Variant): Variant;
   choose: procedure (a: Variant);
@@ -1371,6 +1809,8 @@ begin
     // the drawn model's scheme to the shader
     uiApplyLivery := procedure
       begin
+        // (the A350's schemes are pictures: fetched, then shown; the uniform says which kind)
+        if kitId = 'a350' then a350Paint(liveryGet('a350')).catch(procedure (e: Variant) begin ConsoleWarn('A350-Lackierung: ' + JStr(e.message)); end);
         renderer.livery := liveryUniform(liveryGet(kitId), kitId);
         // the airline's titles (the 747's schemes)
         renderer.planeTitle := packTitle(liveryTitle(liveryGet(kitId), kitId));
@@ -1387,10 +1827,31 @@ begin
       var go := JStr(t.dataset.go);
       if go = '' then exit;
       uiPane := showPane(go);
-      if go = 'quit' then
-        if stMode = 'fly' then El('quit-text').textContent := 'Den Flug beenden und zum Hauptmenü zurückkehren?'
-        else El('quit-text').textContent := 'Den Simulator anhalten? (Das Fenster bleibt offen.)';
+      if go = 'quit' then El('quit-text').textContent := 'Den Flug beenden und zum Startbildschirm zurückkehren?';
     end);
+  // saved flights and the replay (sw.flights_ui)
+  begin
+    var fh := NewObj;
+    var fFlying := function (x: Variant): Boolean begin result := (stMode = 'fly') and Assigned(plane); end;
+    var fName := function (x: Variant): String
+      begin
+        var a := stApt;
+        var head := 'Flug';
+        if Truthy(a) and not Truthy(a.free) then head := JStr(a.ident);
+        var dd: String;
+        asm const d = new Date(); @dd = d.toLocaleDateString('de-DE') + ' ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); end;
+        result := head + ' ' + dd;
+      end;
+    var fSave := function (name: Variant): String begin result := saveFlight(JStr(name)); end;
+    var fLoad := procedure (sv: Variant) begin loadFlight(sv); end;
+    var fSpan := function (x: Variant): Variant begin result := rec.span; end;
+    var fReplay := procedure (x: Variant) begin startReplay; end;
+    asm
+      (@fh).flying = @fFlying; (@fh).defaultName = @fName; (@fh).save = @fSave;
+      (@fh).load = @fLoad; (@fh).replaySpan = @fSpan; (@fh).replay = @fReplay;
+    end;
+    uiFlights := setupFlightsPane(fh);
+  end;
   // sub-tabs inside a pane (settings: graphics, weather, controls)
   menu.addEventListener('click', procedure (e: Variant)
     begin
@@ -1515,6 +1976,14 @@ begin
       El('sel-apt').hidden := free;
       El('sel-free').hidden := not free;
     end;
+  windRunway := procedure
+    begin
+      if Truthy(rwy.dataset.user) or not Truthy(stStarts) or (ArrLen(stStarts) = 0) then exit;
+      var i := intoWind(stStarts, weather.windFrom);
+      if i >= 0 then rwy.value := IntToStr(i);
+    end;
+  rwy.addEventListener('change', procedure (e: Variant) begin rwy.dataset.user := '1'; end);
+  weather.onChange.push(procedure (w: Variant) begin windRunway(); end);
   pick := procedure (a: Variant; fly: Boolean)
     begin
       stApt := a;
@@ -1540,6 +2009,10 @@ begin
         rwy.append(o);
       end;
       stStarts := starts;
+      // the end most into the wind, as ATC would have it (route.rs into_wind),
+      // until the pilot picks another; it follows a change of wind meanwhile
+      rwy.dataset.user := '';
+      windRunway();
       showSel(a);
       if (not Truthy(a.free)) and Assigned(map) then map.select(a, fly);
       El('start').disabled := false;
@@ -1870,14 +2343,7 @@ begin
   El('quit-yes').onclick := procedure
     begin
       uiPane := showPane('home');
-      if stMode = 'fly' then endFlight
-      else
-      begin
-        // an installed app may close itself; a browser tab cannot
-        asm try { window.close(); } catch (e) {} end;
-        El('quit-text').textContent := 'Auf Wiedersehen! Du kannst das Fenster jetzt schließen.';
-        uiPane := showPane('quit');
-      end;
+      if stMode = 'fly' then endFlight;
     end;
   // the weather picker and its picture
   var sel := El('wx-preset');
@@ -1911,12 +2377,6 @@ begin
       syncWeather;
     end;
   weather.onChange.push(boxP(procedure begin syncWeather; end));
-  El('wx-fold').onclick := procedure
-    begin
-      var body := El('wx-body');
-      body.hidden := not Truthy(body.hidden);
-      El('wx-fold').classList.toggle('folded', Truthy(body.hidden));
-    end;
   El('fullscreen').onclick := procedure
     begin
       asm (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch?.(() => {}); end;
@@ -1989,6 +2449,8 @@ end;
 // The status bar: scenery, temperature and sky, a sensible height to fly at, frame rate, resolution.
 procedure statusBar(now: Float);
 begin
+  // (a web page cannot quit: "end the flight" is there only while flying)
+  El('quit-card').hidden := stMode <> 'fly';
   uiFrames := uiFrames + 1;
   if now - uiFpsT >= 1 then
   begin
@@ -2024,7 +2486,6 @@ begin
     var ft := MathRound((JNum(a.elev) / FT + 2500) / 50) * 50;
     El('stat-alt').textContent := localeNum(ft) + ' ft';
   end;
-  if stMode = 'fly' then El('quit-sub').textContent := 'Flug beenden' else El('quit-sub').textContent := 'Auf Wiedersehen';
   // temperature at the field from the weather's freezing level (6.5 °C per km)
   var elev: Float := 0;
   if Truthy(a) then elev := JNum(a.elev);
@@ -2040,12 +2501,13 @@ begin
   end
   else El('stat-sky').textContent := skyWords(wv);
   drawWxIcon(El('stat-wx'), wv, stTod);
+  keepStatus;
 end;
 
 // A picture of the world behind the menu for the scenery card (taken right after a frame is drawn).
 procedure sceneThumb(now: Float);
 begin
-  if (now - uiThumbT < 3) or Truthy(El('menu').hidden) then exit;
+  if (now - uiThumbT < 3) or Truthy(El('menu').hidden) or (now < uiThumbHold) then exit;
   uiThumbT := now;
   var src := OrElse(renderer.canvas, El('gfx'));
   var cv := El('scene-thumb');
@@ -2055,7 +2517,28 @@ begin
   // the middle of the view, at the thumbnail's shape
   var k := Min(sw / JNum(cv.width), sh / JNum(cv.height)) * 0.6;
   var cw := JNum(cv.width); var ch := JNum(cv.height);
-  asm try { (@g).drawImage(@src, (@sw - @cw * @k) / 2, (@sh - @ch * @k) / 2, @cw * @k, @ch * @k, 0, 0, @cw, @ch); } catch (e) {} end;
+  var keepNow := false;
+  asm
+    try {
+      (@g).drawImage(@src, (@sw - @cw * @k) / 2, (@sh - @ch * @k) / 2, @cw * @k, @ch * @k, 0, 0, @cw, @ch);
+      @keepNow = true;
+    } catch (e) {}
+  end;
+  if not keepNow then exit;
+  // (kept now and then for the next visit's first moments, once the world has had time to load)
+  if not uiThumbFirst then
+  begin
+    uiThumbFirst := true;
+    uiThumbFirstT := now;
+  end;
+  if ((not uiThumbKept) or (now - uiThumbKeptT > 20)) and (now - uiThumbFirstT > 8) then
+  begin
+    uiThumbKept := true;
+    uiThumbKeptT := now;
+    var data: Variant := JNull;
+    asm try { @data = (@cv).toDataURL('image/jpeg', 0.7); } catch (e) {} end;
+    if Truthy(data) then keepStatus(data);
+  end;
 end;
 
 // In flight the menu is the pause screen.
@@ -2485,6 +2968,39 @@ begin
     end);
 end;
 
+// The canopy's water this frame (sw.canopy.system update): the rain and the
+// air as the aircraft feels them, in its body frame.
+procedure canopyStep(dt: Float);
+begin
+  if (not Assigned(canopy)) or not Assigned(plane) then exit;
+  var inv := qConj(plane.rot);
+  var up := normalize(plane.pos);
+  // the aircraft's acceleration, smoothed (a bump on the runway is not a pull-up)
+  if Truthy(canopyLastVel) and (dt > 0) then
+  begin
+    var lv := TVec(canopyLastVel);
+    var k := 1 - Exp(-dt * 4);
+    for var i := 0 to 2 do canopyLastAcc[i] := canopyLastAcc[i] + ((plane.vel[i] - lv[i]) / dt - canopyLastAcc[i]) * k;
+  end;
+  canopyLastVel := Variant([plane.vel[0], plane.vel[1], plane.vel[2]]);
+  var wind: TVec := [0.0, 0.0, 0.0];
+  if plane.wind.Length > 0 then wind := plane.wind;
+  var h := vlength(plane.pos) - 6371008.8;
+  var ev := O(['rain', weather.rain * (1 - weather.snowNow), 'kt', plane.ias * 1.94384,
+    'airBody', qRotate(inv, sw.math.sub(wind, plane.vel)), 'gBody', qRotate(inv, scale(up, -9.81)),
+    'downBody', qRotate(inv, scale(up, -1)), 'accBody', qRotate(inv, canopyLastAcc),
+    'tempC', (weather.freezingLevel - h) * 0.0065]);
+  var env: TCanopyEnv;
+  asm @env = @ev; end;
+  canopy.update(dt, env);
+end;
+
+function fetchVectorV: Variant;
+begin
+  var f := function (z, x, y: Integer): Variant begin result := fetchVector(z, x, y); end;
+  asm @result = @f; end;
+end;
+
 function beginFlight(fo: Variant): Variant;
 var
   a, s: Variant;
@@ -2494,6 +3010,9 @@ begin
   if not Truthy(a) then exit(JPromiseCtor.resolve());
   // the aircraft chosen in the hangar: the Cessna, or an imported FlightGear one fitted to it
   ap.disengage;
+  // (a new flight starts with dry glass)
+  if Assigned(canopy) then canopy.reset;
+  canopyLastVel := JNull;
   result := specFor(stAircraft).then(function (sp: Variant): Variant
     begin
       stSpec := sp;
@@ -2526,19 +3045,46 @@ begin
           if SameValue(x, 'failed') then exit;
           useKit(kit);
           loadingNote('Flug wird vorbereitet …');
+          if Assigned(uiChecklist) then uiChecklist.reset;
           El('err').textContent := '';
+          // the runway ends onto the drawn (OpenStreetMap) runways: the database's are often ~100 m coarse
+          var snap := JPromiseCtor.resolve();
+          if not Truthy(a.free) then
+          begin
+            var sn := snapRunways(a, fetchVectorV).catch(procedure (e: Variant) begin asm console.warn('Bahnabgleich:', @e); end; end);
+            var tmo := NewPromise(procedure (res, rej: Variant) begin SetTimeout(procedure begin CallFn(res); end, 4000); end);
+            snap := JPromiseCtor.race(Arr([sn, tmo]));
+          end;
+          result := snap.then(function (y: Variant): Variant
+            begin
           s := JNull;
           if not Truthy(a.free) then
           begin
             var st := runwayStarts(a);
             if not IsUndef(st[fo.idx]) then s := st[fo.idx];
           end;
-          if not Truthy(fo.mission) then remember(a);
+          if (not Truthy(fo.mission)) and (not Truthy(fo.saved)) then remember(a);
           result := startPoint(a, s, fo).then(procedure (start: Variant)
             begin
               if Truthy(s) then start.rwyName := s.name else start.rwyName := JNull;
               start.air := (not Truthy(a.free)) and Truthy(fo.air);
               start.cold := (not Truthy(a.free)) and (not Truthy(fo.air)) and Truthy(fo.cold);
+              if Truthy(fo.saved) then
+              begin
+                // a saved flight: its own place, height and heading; in the air it stays where it was
+                var sv := fo.saved;
+                var svPos := TVec(sv.pos);
+                var ll := posToLla(svPos);
+                var en := enu(svPos);
+                var f := qRotate(TVec(sv.rot), [0.0, 0.0, -1.0]);
+                start.lat := ll[0]; start.lon := ll[1];
+                if Truthy(sv.onGround) then start.h := sv.groundH else start.h := ll[2];
+                start.heading := ArcTan2(dot(f, en[0]), dot(f, en[1]));
+                start.free := false;
+                start.air := not Truthy(sv.onGround);
+                start.cold := false;
+                start.saved := sv;
+              end;
               stStart := start;
               El('menu').hidden := true;
               El('menu').classList.remove('flying');
@@ -2546,6 +3092,7 @@ begin
               stPaused := false;
               stMode := 'fly';
               respawn;
+            end);
             end);
         end);
     end);
@@ -2620,8 +3167,18 @@ begin
     El('mresult').hidden := true;
     uiMshown := false;
   end;
+  rec.clear;
+  if Assigned(stReplay) then endReplay(false);
+  groundSvc.reset;
   var sp := flySpec;
-  if Truthy(s.free) then
+  if Truthy(s.saved) then
+  begin
+    // a saved flight: where it was, as it was set up
+    if Truthy(s.saved.onGround) then plane := TPlane.spawnGround(sp, JNum(s.lat), JNum(s.lon), JNum(s.h), JNum(s.heading), 0)
+    else plane := TPlane.spawn(sp, JNum(s.lat), JNum(s.lon), JNum(s.h), JNum(s.heading), 50);
+    applySaved(plane, s.saved, Truthy(s.saved.onGround));
+  end
+  else if Truthy(s.free) then
   begin
     plane := TPlane.spawn(sp, JNum(s.lat), JNum(s.lon), JNum(s.h) + JNum(s.agl), JNum(s.heading), JNum(sp.cruise));
     plane.vel := add(plane.vel, weather.steady(plane.pos, JNum(s.agl)));
@@ -2687,6 +3244,61 @@ begin
   // the subsolar longitude is where it is noon
   var subLon := lon - ((hour - 12) / 24) * 2 * PI;
   result := normalize(llaToPos(decl, subLon, 0));
+end;
+
+// Which of the runway starts (runwayStarts) points most into the wind blowing
+// from `windFrom` (degrees), longer runways first on a tie (route.rs
+// into_wind); -1 for none.
+function intoWind(starts: Variant; windFrom: Float): Integer;
+begin
+  result := -1;
+  var score := -Infinity;
+  for var i := 0 to ArrLen(starts) - 1 do
+  begin
+    var st := starts[i];
+    var la1 := rad(JNum(st.from[0])); var lo1 := rad(JNum(st.from[1]));
+    var la2 := rad(JNum(st.to[0])); var lo2 := rad(JNum(st.to[1]));
+    var course := ArcTan2(Sin(lo2 - lo1) * Cos(la2), Cos(la1) * Sin(la2) - Sin(la1) * Cos(la2) * Cos(lo2 - lo1));
+    var sc := Cos(course - rad(windFrom)) + JNum(OrElse(st.rwy.len, 0)) / 40000;
+    if sc > score then
+    begin
+      result := i;
+      score := sc;
+    end;
+  end;
+end;
+
+// The moon (scene.rs moon_dir): its direction from the planet's centre at the
+// local solar hour and the light it gives, [x, y, z, illuminance] in Rust's
+// units (full moon 0.035 against the sun's 10). Its phase: the real one for
+// the date with the real time ("Jetzt"), from a known new moon, else Rust's
+// default age of 11.5 days; on the ecliptic (its 5° tilt left out).
+function moonDir(lon, hour: Float; realPhase: Boolean): TVec;
+begin
+  var doy, ms, ms0: Float;
+  asm
+    const date = new Date();
+    @ms = date.getTime();
+    @ms0 = Date.UTC(2000, 0, 6, 18, 14);
+    @doy = (date.getTime() - Date.UTC(date.getUTCFullYear(), 0, 0)) / 86400000;
+  end;
+  var eps := rad(23.44);
+  var radec := function (lam: Float): TVec
+    begin
+      result := [ArcTan2(Cos(eps) * Sin(lam), Cos(lam)), ArcSin(Sin(eps) * Sin(lam))];
+    end;
+  // (the real phase with the real time, else weather.rs's default, a waxing gibbous high in the evening sky)
+  var age: Float := 11.5;
+  if realPhase then age := FMod(FMod((ms - ms0) / 86400000, 29.530588) + 29.530588, 29.530588);
+  var lamS := (2 * PI * (doy + 10)) / 365.25 - PI / 2;
+  var elong := (2 * PI * age) / 29.530588;
+  var raS := radec(lamS)[0];
+  var rm := radec(lamS + elong);
+  var raM := rm[0]; var decM := rm[1];
+  var subLon := lon - ((hour - 12) / 24) * 2 * PI + raM - raS;
+  var lit := 0.5 * (1 - Cos(elong));
+  var d := normalize(llaToPos(decM, subLon, 0));
+  result := [d[0], d[1], d[2], 0.035 * Pow(lit, 1.5)];
 end;
 
 // ---------------------------------------------------------------- birds
@@ -3177,8 +3789,13 @@ begin
   end;
   stLook.yaw := stLook.yaw - JNum(extra.look[0]) * 2 * rdt;
   stLook.pitch := clamp(stLook.pitch - JNum(extra.look[1]) * 2 * rdt, -1.4, 1.4);
+  mouseYoke(m);
   // the wheel (not over a cockpit control): zoom in the cockpit, distance outside
-  if Truthy(m.wheel) and cockpitView then
+  if stYoke then
+  begin
+    // (the mouse yoke's wheel is the throttle)
+  end
+  else if Truthy(m.wheel) and cockpitView then
   begin
     stLook.zoom := clamp(stLook.zoomOr1 * (1 - JNum(m.wheel) * 0.08), 0.35, 1.3);
     stLook.hasZoom := true;
@@ -3200,7 +3817,7 @@ begin
     if ready or (stSettleT > 20) then
     begin
       stSettled := true;
-      if not Truthy(stStart.air) then
+      if (not Truthy(stStart.air)) and not Truthy(stStart.free) then
       begin
         // put the wheels on the ground the tiles actually have
         var g := world.ground(lat, lon);
@@ -3208,6 +3825,7 @@ begin
         begin
           plane := TPlane.spawnGround(flySpec, lat, lon, JNum(g.h), JNum(stStart.heading), 0);
           if Truthy(stStart.cold) then plane.coldAndDark;
+          if Truthy(stStart.saved) then applySaved(plane, stStart.saved, true);
           gauges := TGauges.Create(plane, Integer(Trunc(PerfNow)) xor $51ed);
         end;
       end;
@@ -3234,30 +3852,61 @@ begin
     if stNoGroundT > 2 then loadingNote('Lade Gelände …', '', JNull, false) else loadingNote(JNull);
   end;
 
-  if stSettled and (not stPaused) and (not Truthy(stCrash)) then
+  if stSettled and (not stPaused) and (not Truthy(stCrash)) and not Assigned(stReplay) then
   begin
     // the air the aircraft flies through: steady wind, gusts, turbulence, thermals
-    weather.advance(rdt, plane.pos, sunDir(lon, stTod));
+    // time acceleration: the whole sim moves on faster, the physics in the same steps
+    if (stWarp > 1) and not ap.on then
+    begin
+      stWarp := 1;
+      note('Zeitraffer aus');
+    end;
+    var rate := simRate;
+    var sdt := rdt * rate;
+    weather.advance(sdt, plane.pos, sunDir(lon, stTod));
     liveRefresh(lat, lon);
     snowCover(plane.pos);
+    skyGlow(plane.pos);
     var g := world.ground(lat, lon);
     var gh: Float := 0;
     if Truthy(g) then gh := JNum(g.h);
     var agl := posToLla(plane.pos)[2] - gh;
     weather.applyTo(plane, agl, plane.t, Truthy(g) and Truthy(g.water));
+    canopyStep(sdt);
     if Truthy(extra.trim) then plane.trim := clamp(plane.trim + JNum(extra.trim) * 0.035 * rdt, -0.05, 0.24);
     // a trim wheel on an axis: -1 nose down .. 1 nose up over the trim's range
     if not IsNullish(extra.trimSet) then plane.trim := -0.05 + (JNum(extra.trimSet) + 1) * 0.5 * 0.29;
     if Truthy(extra.mixture) then plane.mixture := clamp(plane.mixture + JNum(extra.mixture) * 0.5 * rdt, 0, 1);
     if plane.parkingBrake then controls.brake := true;
+    // the ground services move on; the tug steers the nose wheel while it pushes
+    noteV(groundSvc.step(sdt, plane));
+    var tugSteer := groundSvc.steer;
+    if not IsNullish(tugSteer) then
+    begin
+      controls.yaw := JNum(tugSteer);
+      controls.brake := false;
+    end;
     if Truthy(extra.obs) then radios.obs := FMod(FMod(radios.obs + JNum(extra.obs) * 20 * rdt, 360) + 360, 360);
     // the autopilot flies, if engaged: its stick and throttle replace the pilot's
-    var apWhy := ap.drive(rdt, plane, controls, navOf(radios, plane.pos), plane.t);
-    if Truthy(apWhy) then noteV(AP_TEXT[apWhy]);
-    stAcc := stAcc + rdt;
+    // (faster than real time it flies in the physics steps, as often in sim time as at 1x)
+    var nav := navOf(radios, plane.pos);
+    if rate <= 1 then
+    begin
+      var apWhy := ap.drive(rdt, plane, controls, nav, plane.t);
+      if Truthy(apWhy) then noteV(AP_TEXT[apWhy]);
+    end;
+    stAcc := stAcc + sdt;
+    // (a slow frame does not pile up steps: at most a quarter second of sim at 1x, scaled by the rate)
+    stAcc := Min(stAcc, 0.25 * rate);
     while stAcc >= DT do
     begin
       stAcc := stAcc - DT;
+      if rate > 1 then
+      begin
+        var apWhy2 := ap.drive(DT, plane, controls, nav, plane.t);
+        if Truthy(apWhy2) then noteV(AP_TEXT[apWhy2]);
+        if not ap.on then stAcc := Min(stAcc, DT);
+      end;
       ckStepped := ckStepped + DT;
       var r := plane.step(DT, controls, flyEnv);
       if Truthy(r) and Truthy(r.crash) then
@@ -3319,6 +3968,15 @@ begin
     var last1 := plane.notes[plane.notes.Length - 1];
     plane.notes.Clear;
     note(noteDe(last1));
+  end;
+  // a word on the ice as it builds, now and then (icing.rs ice_notes)
+  begin
+    var nowMs := PerfNow;
+    if plane.ice.any and (nowMs > stIceNoteT) then
+    begin
+      stIceNoteT := nowMs + 20000;
+      note(plane.ice.note);
+    end;
   end;
   // trees the aircraft knocked down: they go over the way it pushed them (sw.destruct), splinters fly
   var hits := plane.treeHits.splice(0);
@@ -3430,6 +4088,8 @@ begin
   if stPaused then tdt := 0;
   airfields.setTraffic(tdt, plane.pos, weather.windFrom, weather.windSpeed * 1.94384);
   liveTraffic(plane.pos, PerfNowS, rdt);
+  if not stPaused then stepWakes(rdt);
+  stepTurbines(rdt, eye);
   var pv := 'outside';
   if stCam = 'cockpit' then pv := 'inside';
   hotLive := draw(eye, dir, up, fov, near, pv);
@@ -3456,8 +4116,31 @@ begin
     af.ground := wgV;
     sound.update(rdt, af);
   end;
+  // the replay: the recording plays on the aircraft; else the flight is recorded
+  if Assigned(stReplay) then
+  begin
+    if not stPaused then stReplay.step(rec, rdt, plane);
+    if Assigned(uiReplayBar) then uiReplayBar.update(rec.span);
+  end
+  else if stSettled and (not stPaused) and not Truthy(stCrash) then rec.push(plane.t, plane);
   hotspotOverlay;
   hud;
+  if Assigned(uiChecklist) then uiChecklist.update(plane, ap.on, listsFor(plane.spec, kitId));
+  if Assigned(uiApBar) then uiApBar.update;
+  if Assigned(uiGround) then uiGround.update(plane, groundSvc);
+  if Assigned(airfields) then
+  begin
+    if groundSvc.busy and not Truthy(stCrash) then
+      airfields.groundFill := function (const cam: TVec; outp: Variant): Variant
+        begin
+          result := groundSvc.draw(plane, cam, function (la, lo: Float): Variant
+            begin
+              var g := world.ground(la, lo);
+              if Truthy(g) then result := g.h else result := Undefined;
+            end, outp);
+        end
+    else airfields.groundFill := nil;
+  end;
   minimapStep(rdt);
 end;
 
@@ -3498,6 +4181,7 @@ begin
       end;
       &out := &out + ')';
     end;
+    if simRate > 1 then &out := &out + '   ZEITRAFFER ' + JStr(simRate) + '×';
   end
   else if (plane.t - ap.offAt < 4) and (FMod(MathFloor((plane.t - ap.offAt) * 2), 2) = 0) then
     &out := 'AP OFF  ' + JStr(OrElse(AP_TEXT[ap.offWhy], ''));
@@ -3507,6 +4191,139 @@ begin
     &out := &out + JStr(stNote.text);
   end;
   if &out <> '' then result := &out + #10 else result := '';
+end;
+
+// The mouse yoke (game/input.rs mouse_stick, mouse_yoke_hud): the pointer's
+// offset from the screen's centre is the stick (a small dead zone, then
+// progressive), the wheel moves the throttle; the pointer is a dot. Held
+// still while the view is dragged, centred while the autopilot flies.
+procedure mouseYoke(m: Variant);
+begin
+  var cv := El('gfx');
+  var dt := uiYokeDot;
+  var yon := stYoke and (not stPaused) and (not Truthy(stCrash)) and (stMode = 'fly');
+  if not yon then
+  begin
+    if Truthy(dt) and not Truthy(dt.hidden) then
+    begin
+      dt.hidden := true;
+      cv.style.cursor := '';
+    end;
+    stYokeStick := [0.0, 0.0];
+    exit;
+  end;
+  if not Truthy(dt) then
+  begin
+    dt := JDoc.createElement('div');
+    uiYokeDot := dt;
+    dt.style.cssText := 'position:fixed;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.55);pointer-events:none;z-index:50';
+    JDoc.body.appendChild(dt);
+  end;
+  if Truthy(m.wheel) then controls.throttleSet := clamp(plane.throttle + JNum(m.wheel) * 0.05, 0, 1);
+  var c := input.cursor;
+  if ap.on or not Truthy(c) then stYokeStick := [0.0, 0.0]
+  else if (not Truthy(m.down)) and not Truthy(hotPress) then
+  begin
+    var w := Max(JNum(cv.clientWidth), 1); var h := Max(JNum(cv.clientHeight), 1);
+    var r := Min(w, h) * 0.4;
+    var shape := function (v: Float): Float
+      begin
+        v := clamp(v, -1, 1);
+        result := Sign(v) * Pow(Max((Abs(v) - 0.03) / 0.97, 0), 1.5);
+      end;
+    stYokeStick := [shape((h * 0.5 - JNum(c[1])) / r), shape((JNum(c[0]) - w * 0.5) / r)];
+  end;
+  controls.pitch := clamp(controls.pitch + stYokeStick[0], -1, 1);
+  controls.roll := clamp(controls.roll + stYokeStick[1], -1, 1);
+  dt.hidden := not Truthy(c);
+  if Truthy(c) then cv.style.cursor := 'none' else cv.style.cursor := '';
+  if Truthy(c) then
+  begin
+    var rc := cv.getBoundingClientRect();
+    dt.style.left := JStr(JNum(rc.left) + JNum(c[0])) + 'px';
+    dt.style.top := JStr(JNum(rc.top) + JNum(c[1])) + 'px';
+    if ap.on then dt.style.opacity := '0.5' else dt.style.opacity := '1';
+  end;
+end;
+
+// ---------------------------------------------------------------- saved flights and the replay
+// Keep the flight as it is now (sw.flightsave); an error text, or ''.
+function saveFlight(const name: String): String;
+begin
+  if (stMode <> 'fly') or not Assigned(plane) then exit('Erst im Flug.');
+  var ll := posToLla(plane.pos);
+  var g := world.ground(ll[0], ll[1]);
+  var gh: Variant := 0;
+  if Truthy(g) then gh := Coalesce(g.h, 0);
+  var sv := snapshot(name, plane, stAircraft, gh, stTod, weather);
+  if writeFlight(sv) then result := '' else result := 'Der Browser hat den Flug nicht gespeichert (Speicher voll oder gesperrt).';
+end;
+
+// Load a saved flight: its aircraft, time and weather, then fly it from where it was.
+procedure loadFlight(s: Variant);
+begin
+  if not Truthy(s) then exit;
+  if stMode = 'fly' then endFlight;
+  stAircraft := JStr(s.aircraft);
+  stTod := JNum(s.tod);
+  stTodLive := false;
+  var w := OrElse(s.weather, NewObj);
+  if Truthy(w.preset) then weather.preset(JStr(w.preset));
+  if IsFiniteJS(w.clouds) then weather.clouds := JNum(w.clouds);
+  if IsFiniteJS(w.windSpeed) then weather.windSpeed := JNum(w.windSpeed);
+  if IsFiniteJS(w.windFrom) then weather.windFrom := JNum(w.windFrom);
+  if IsFiniteJS(w.haze) then weather.haze := JNum(w.haze);
+  weather.rainSet := Coalesce(w.rainSet, JNull);
+  var ll := posToLla(TVec(s.pos));
+  beginFlight(O(['apt', O(['free', true, 'lat', deg(ll[0]), 'lon', deg(ll[1]), 'name', s.name, 'ident', '']), 'hdg', 0, 'altFt', 0, 'saved', s]));
+end;
+
+// Watch the last half hour again (replay.rs start_replay): from two minutes before now.
+procedure startReplay;
+begin
+  if (not Truthy(rec.span)) or (stMode <> 'fly') then exit;
+  ap.disengage;
+  stReplay := TPlayback.Create(rec, sampleOf(plane.t, plane));
+  if not Assigned(uiReplayBar) then
+  begin
+    var hk := NewObj;
+    var ex := procedure (f: Variant) begin endReplay(Truthy(f)); end;
+    asm (@hk).exit = @ex; end;
+    uiReplayBar := TReplayBar.Create(hk);
+  end;
+  uiReplayBar.show(stReplay);
+  setPause(false);
+end;
+
+// Leave the replay: back to where it was, or fly on from the moment shown (a broken aircraft is a whole one again).
+procedure endReplay(flyOn: Boolean);
+begin
+  var r := stReplay;
+  if not Assigned(r) then exit;
+  stReplay := nil;
+  if Assigned(uiReplayBar) then uiReplayBar.show(nil);
+  if flyOn then
+  begin
+    var s := rec.at(r.t);
+    rec.cut(r.t);
+    if Truthy(stCrash) and Truthy(s) then
+    begin
+      var keepP := plane;
+      plane := TPlane.spawn(flySpec, 0, 0, 1000, 0, 50);
+      plane.fuel := keepP.fuel;
+      plane.payload := keepP.payload;
+      plane.mixture := keepP.mixture;
+      plane.ignition := keepP.ignition;
+      plane.parkingBrake := keepP.parkingBrake;
+      plane.landingLights := keepP.landingLights;
+      resetInstruments;
+      crashSite := nil;
+      stCrash := JNull;
+    end;
+    if Truthy(s) then applySample(s, plane);
+    stAcc := 0;
+  end
+  else applySample(r.resume, plane);
 end;
 
 // The moving map in flight (sw.minimap): where the aircraft is, the tuned station, the mission's goal.
@@ -3549,6 +4366,17 @@ begin
   result := 'Kursmarke ' + JStr(MathRound(FMod(FMod(ap.hdg, 360) + 360, 360))) + '°';
 end;
 
+// the time acceleration steps (apbar.rs RATES)
+function WARPS: TFloatArray; begin result := [1, 2, 4, 8, 16]; end;
+function warpIndex: Integer;
+begin
+  result := -1;
+  var w := WARPS;
+  for var i := 0 to w.Length - 1 do if w[i] = stWarp then begin result := i; break; end;
+end;
+
+function einAus(b: Boolean): String; begin if b then result := 'ein' else result := 'aus'; end;
+
 procedure action(a: String);
 begin
   if a = 'flaps_down' then plane.setFlaps(1)
@@ -3558,12 +4386,28 @@ begin
   else if a = 'speedbrake' then plane.toggleSpeedbrake
   else if a = 'canopy' then
   begin
+    // (the A350's key works door 1L)
     var has := false;
-    for var p in model.pieces do if p.name = 'canopy' then has := true;
+    for var p in model.pieces do if (p.name = 'canopy') or (p.name = 'door 1L') then has := true;
     if has then plane.toggleCanopy;
   end
   else if a = 'parking_brake' then plane.parkingBrake := not plane.parkingBrake
   else if a = 'ignition' then plane.ignition := not plane.ignition
+  else if a = 'carb_heat' then
+  begin
+    plane.carbHeat := not plane.carbHeat;
+    note('Vergaservorwärmung ' + einAus(plane.carbHeat));
+  end
+  else if a = 'pitot_heat' then
+  begin
+    plane.pitotHeat := not plane.pitotHeat;
+    note('Pitotrohrheizung ' + einAus(plane.pitotHeat));
+  end
+  else if a = 'anti_ice' then
+  begin
+    plane.antiIce := not plane.antiIce;
+    note('Enteisung ' + einAus(plane.antiIce));
+  end
   else if a = 'engines' then
   begin
     if plane.running then plane.stopEngine else plane.startEngine;
@@ -3585,6 +4429,58 @@ begin
   end
   // the autopilot (sw.autopilot; bind.rs keys)
   else if a = 'ap' then note(ap.toggle(plane, plane.t))
+  else if a = 'ground' then
+  begin
+    if not Assigned(uiGround) then uiGround := TGroundPanel.Create(function (const x: String): Variant begin result := groundAct(x); end);
+    uiGround.toggle;
+    if uiGround.open and Assigned(uiChecklist) then uiChecklist.toggle(false);
+  end
+  else if a = 'ap_bar' then
+  begin
+    if not Assigned(uiApBar) then
+    begin
+      var h: TApBarHooks;
+      h.action := procedure (const id: String) begin action(id); end;
+      h.ap := function: TAutopilot begin result := ap; end;
+      h.plane := function: TPlane begin result := plane; end;
+      h.rate := function: Float begin result := stWarp; end;
+      h.rateLive := function: Float begin result := simRate; end;
+      h.setRate := procedure (d: Float)
+        begin
+          var w := WARPS;
+          var i := Round(Min(Max(warpIndex + d, 0), w.Length - 1));
+          if (w[i] > 1) and ((not ap.on) or plane.onGround) then
+          begin
+            note('Zeitraffer nur mit Autopilot in der Luft');
+            exit;
+          end;
+          stWarp := w[i];
+        end;
+      uiApBar := TApBar.Create(h);
+    end;
+    uiApBar.toggle;
+  end
+  else if a = 'checklist' then
+  begin
+    if not Assigned(uiChecklist) then uiChecklist := TChecklistPanel.Create;
+    uiChecklist.toggle;
+    if uiChecklist.open and Assigned(uiGround) then uiGround.toggle(false);
+  end
+  else if a = 'mouse_yoke' then
+  begin
+    stYoke := not stYoke;
+    if stYoke then note('Maus-Steuerhorn: der Zeiger fliegt, das Rad ist das Gas') else note('Maus-Steuerhorn aus');
+  end
+  else if a = 'warp' then
+  begin
+    if (not ap.on) or plane.onGround then note('Zeitraffer nur mit Autopilot in der Luft')
+    else
+    begin
+      var w := WARPS;
+      stWarp := w[(warpIndex + 1) mod w.Length];
+      note('Zeitraffer ' + JStr(stWarp) + '×');
+    end;
+  end
   else if a = 'ap_hdg' then noteV(ap.pressLat(Lat.Hdg, plane, Truthy(radios.nav), plane.t))
   else if a = 'ap_nav' then noteV(ap.pressLat(Lat.Nav, plane, Truthy(radios.nav), plane.t))
   else if a = 'ap_apr' then noteV(ap.pressLat(Lat.Apr, plane, Truthy(radios.nav), plane.t))
@@ -3595,30 +4491,15 @@ begin
     ap.toggleAt(plane);
     if ap.at then note('Autothrottle ein') else note('Autothrottle aus');
   end
-  else if a = 'ap_hdg_left' then
+  // (a knob turned before the autopilot was ever set starts from where the aircraft is: its heading, its altitude, its speed)
+  else if (a = 'ap_hdg_left') or (a = 'ap_hdg_right') or (a = 'ap_alt_down') or (a = 'ap_alt_up') or (a = 'ap_spd_up') or (a = 'ap_spd_down') then
   begin
-    ap.stepHdg(-5);
-    note(hdgText);
-  end
-  else if a = 'ap_hdg_right' then
-  begin
-    ap.stepHdg(5);
-    note(hdgText);
-  end
-  else if a = 'ap_alt_down' then
-  begin
-    ap.stepAlt(false);
-    note('Vorwahlhöhe ' + JStr(MathRound(ap.alt / 0.3048)) + ' ft');
-  end
-  else if a = 'ap_alt_up' then
-  begin
-    ap.stepAlt(true);
-    note('Vorwahlhöhe ' + JStr(MathRound(ap.alt / 0.3048)) + ' ft');
+    if (not ap.on) and (ap.alt = 0) then ap.sync(apState(plane));
+    if a.StartsWith('ap_spd') and (ap.spd <= 0) then ap.spd := (MathRound((plane.ias * 1.94384) / 5) * 5) / 1.94384;
+    apStep(a, 0);
   end
   else if a = 'ap_vs_up' then ap.stepVs(true)
   else if a = 'ap_vs_down' then ap.stepVs(false)
-  else if a = 'ap_spd_up' then ap.stepSpd(true)
-  else if a = 'ap_spd_down' then ap.stepSpd(false)
   else if a = 'respawn' then respawn
   else if a = 'master' then plane.sys.elec.master := not plane.sys.elec.master
   else if a = 'heading_sync' then
@@ -3643,7 +4524,34 @@ begin
   end;
 end;
 
-// What the mouse alone works in the C172 (main.rs `cockpit_action`).
+// One notch of an autopilot knob (the keys - = ; ' and the mouse wheel on the MCP / FCU).
+procedure apStep(const kind: String; d: Float);
+begin
+  if kind = 'ap_hdg_left' then
+  begin
+    ap.stepHdg(-5);
+    note(hdgText);
+  end
+  else if kind = 'ap_hdg_right' then
+  begin
+    ap.stepHdg(5);
+    note(hdgText);
+  end
+  else if kind = 'ap_alt_down' then
+  begin
+    ap.stepAlt(false);
+    note('Vorwahlhöhe ' + JStr(MathRound(ap.alt / 0.3048)) + ' ft');
+  end
+  else if kind = 'ap_alt_up' then
+  begin
+    ap.stepAlt(true);
+    note('Vorwahlhöhe ' + JStr(MathRound(ap.alt / 0.3048)) + ' ft');
+  end
+  else if kind = 'ap_spd_up' then ap.stepSpd(true)
+  else if kind = 'ap_spd_down' then ap.stepSpd(false);
+end;
+
+// What the mouse alone works (main.rs `cockpit_action`).
 procedure cockpitAction(const id: String);
 begin
   var p := plane;
@@ -3654,7 +4562,23 @@ begin
   else if id = 'landing_lights' then p.landingLights := not p.landingLights
   else if (id = 'fuel_valve') or (id = 'fuel_next') or (id = 'fuel_prev') then p.fuelSelector := FuelSelector.turn(p.fuelSelector, id <> 'fuel_prev')
   // (the web port has keys for these: they never get here)
-  else if (id = 'nav_next') or (id = 'nav_prev') or (id = 'adf_next') or (id = 'adf_prev') then action(id);
+  else if (id = 'nav_next') or (id = 'nav_prev') or (id = 'adf_next') or (id = 'adf_prev') then action(id)
+  // The A350's ENG MASTER 1/2 and BAT 1/2: the sim's one fuel control and
+  // one battery master, both levers (both switches) showing it (hotspots.rs pair_switch, simplified).
+  else if (id = 'eng_master_1') or (id = 'eng_master_2') then pressAction('ignition')
+  else if (id = 'bat_1') or (id = 'bat_2') then pressAction('master')
+  // Its ENG MODE selector: to IGN START the starter (latched until the
+  // engines idle); back to NORM before light-off stops the crank.
+  else if id = 'eng_mode' then
+  begin
+    if p.starterOn and not p.running then p.starterOn := false
+    else pressAction('starter');
+  end
+  // Its EFIS range selector, a detent a notch (ZOOM .. 640 NM).
+  else if id = 'nd_range_up' then p.ndRange := Min(JNum(Coalesce(p.ndRange, 2)) + 1, 7)
+  else if id = 'nd_range_down' then p.ndRange := Max(JNum(Coalesce(p.ndRange, 2)) - 1, 0)
+  // (the FCU's V/S, speed and A/THR: the autopilot's own actions, no keys)
+  else action(id);
 end;
 
 // ---------------------------------------------------------------- the clickable cockpit
@@ -3817,6 +4741,14 @@ begin
   if b then result := 'ON' else result := 'OFF';
 end;
 
+// The A350's EFIS range selector's ranges (main.rs ND_RANGES; ZOOM drawn as 5 NM).
+function ND_RANGES: TIntArray; begin result := [5, 10, 20, 40, 80, 160, 320, 640]; end;
+
+function hdg3(h: Float): String;
+begin
+  result := PadStart(JStr(MathRound(FMod(FMod(h, 360) + 360, 360))), 3, '0');
+end;
+
 // The state a cockpit control is in, for the label beside the mouse (main.rs `hot_state`).
 function hotState(const id: String): Variant;
 begin
@@ -3828,6 +4760,9 @@ begin
     result := onOff(p.ignition);
     if cranking then result := result + ' · START';
   end
+  else if id = 'carb_heat' then result := onOff(p.carbHeat)
+  else if id = 'pitot_heat' then result := onOff(p.pitotHeat)
+  else if id = 'anti_ice' then result := onOff(p.antiIce)
   else if id = 'starter' then
   begin
     if cranking then result := 'START' else if p.running then result := 'RUNNING' else result := 'OFF';
@@ -3878,6 +4813,26 @@ begin
     if Truthy(radios.adf) then result := freqText(radios.adf) + ' ' + stationLabel(radios.adf) else result := 'OFF';
   end
   else if id = 'baro_qnh' then result := Fixed(radios.setting(JNum(Coalesce(weather.qnh, 1013.25))), 0) + ' hPa'
+  // (the A350's, hotspots.rs hot_state)
+  else if (id = 'eng_master_1') or (id = 'eng_master_2') then result := onOff(p.ignition)
+  else if (id = 'bat_1') or (id = 'bat_2') then
+  begin
+    if p.sys.elec.master then result := 'AUTO' else result := 'OFF';
+  end
+  else if id = 'eng_mode' then
+  begin
+    if p.starterOn or p.cranking then result := 'IGN START' else result := 'NORM';
+  end
+  else if id = 'nd_range_up' then
+  begin
+    var nr := Round(JNum(Coalesce(p.ndRange, 2)));
+    if nr = 0 then result := 'ZOOM' else result := IntToStr(ND_RANGES[nr]) + ' NM';
+  end
+  else if id = 'ap' then result := onOff(ap.on)
+  else if (id = 'ap_hdg') or (id = 'ap_hdg_right') then result := 'HDG ' + hdg3(ap.hdg) + '°'
+  else if (id = 'ap_alt') or (id = 'ap_alt_up') then result := 'ALT ' + JStr(MathRound(ap.alt / 0.3048)) + ' ft'
+  else if (id = 'ap_vs') or (id = 'ap_vs_up') then result := 'VS ' + JStr(MathRound(ap.vs * 196.85)) + ' ft/min'
+  else if (id = 'ap_at') or (id = 'ap_spd_up') then result := 'A/THR ' + onOff(ap.at) + ' · ' + JStr(MathRound(ap.spd * 1.94384)) + ' kt'
   else result := JNull;
 end;
 
@@ -4119,12 +5074,15 @@ begin
       debris := foldDrawList(dm, model.pieces, posesV, mm).concat(sheds.drawList(eye));
     var dent: Variant := JNull;
     if dm.crumple[3] > 0 then dent := Arr([dm.crumple[0], dm.crumple[1], dm.crumple[2], dm.crumple[3], dm.crumpleDir[0], dm.crumpleDir[1], dm.crumpleDir[2]]);
+    var a350v: Variant := JNull;
+    if (Integer(plane.spec.id) = 12) or (Integer(plane.spec.id) = 1) then a350v := ckA350;
     pl := O([
       'model', mm, 'poses', posesV, 'inside', inside,
       'visible', vis, 'tears', tears, 'jags', jags,
       // the parts that broke away, and a buckled wing still hanging on
       'debris', debris, 'dent', dent,
-      'params', ckParams, 'cockpit', ckCockpit, 'nav', ckNav, 'glass', Arr([gl.wet, beads, flow])]);
+      'params', ckParams, 'cockpit', ckCockpit, 'nav', ckNav, 'glass', Arr([gl.wet, beads, flow]),
+      'a350', a350v]);
   end;
   if not Truthy(pl) then
   begin
@@ -4141,6 +5099,12 @@ begin
   if wetTo > wet then gr.wet := wet + (wetTo - wet) * 0.0004 else gr.wet := wet + (wetTo - wet) * 0.0001;
   // (the birds keep round the camera)
   stEye := eye;
+  var seasonV: Variant := JNull;
+  if stMode <> 'menu' then
+  begin
+    var sa := seasonAt(weather.lat, weather.doy);
+    seasonV := Arr([sa[0], sa[1], 0, 0]);
+  end;
   renderer.render(O([
     'cam', eye,
     'dir', dir,
@@ -4154,7 +5118,9 @@ begin
     'time', PerfNow / 1000,
     'tiles', tiles,
     'plane', pl,
-    'spot', spot]));
+    'spot', spot,
+    'season', seasonV,
+    'moon', moonDir(lon, stTod, stTodLive)]));
 end;
 
 // ---------------------------------------------------------------- instruments
@@ -4169,6 +5135,10 @@ begin
   var nav: Float := 0;
   if JNum(p5[0]) >= 999 then nav := 1;
   var fwd := qRotate(plane.rot, [0.0, 0.0, -1.0]); var right := qRotate(plane.rot, [1.0, 0.0, 0.0]);
+  // (an airliner's lamps are brighter: scene.rs `big`)
+  var big := JNum(plane.spec.span) > 30;
+  var landI: Float := 3000;
+  if big then landI := 6000;
   var &out := NewArr;
   for var l in lamps do
   begin
@@ -4180,18 +5150,20 @@ begin
       3: begin inten := 1600 * JNum(p5[1]); col := L_STROBE; end;
       4: begin inten := 160 * JNum(p5[2]); col := L_RED; end;
     else
-      begin inten := 3000 * JNum(p5[3]); col := L_WHITE; dir := fwd; spread := 0.86; end;
+      begin inten := landI * JNum(p5[3]); col := L_WHITE; dir := fwd; spread := 0.86; end;
     end;
     if inten > 0 then &out.push(O(['at', qRotate(plane.rot, l.at), 'inten', inten, 'col', col, 'dir', dir, 'spread', spread]));
   end;
   airfields.setOwnLights(plane.pos, &out);
   // the landing lights' beams on the ground (main.rs own_lights, common.wgsl
   // spot_light): one per side, aimed a little below the aircraft's axis;
-  // about 1e5 cd a side on a light aircraft, in the Globals' units (Rust's
-  // cd / 1e4 / pi, times 60), and once more for the web's exposure
+  // about 3e5 cd a side on an airliner, 1e5 on a light aircraft, in the
+  // Globals' units (Rust's cd / 1e4 / pi, times 60), and once more for the
+  // web's exposure. (The lamps on the centreline, a taxi light on the nose
+  // gear, are left out of the beams as in scene.rs.)
   spot.fill(0);
   var land: TLampArray := [];
-  for var l in lamps do if l.id = 5 then land.Add(l);
+  for var l in lamps do if (l.id = 5) and (Abs(l.at[0]) > 0.5) then land.Add(l);
   if (JNum(p5[3]) > 0) and (land.Length > 0) then
   begin
     var sum: Float := 0;
@@ -4207,7 +5179,9 @@ begin
     end;
     var n := 0;
     for var x in sides do if x[3] > 0 then n := n + 1;
-    var per := (RT(1e5) / 1e4 / PI) * 60 * 2 / n * SPOT_GAIN;
+    var cd: Float := 1e5;
+    if big then cd := 3e5;
+    var per := (cd / 1e4 / PI) * 60 * 2 / n * SPOT_GAIN;
     for var i := 0 to 1 do
     begin
       var x := sides[i];
@@ -4316,6 +5290,8 @@ begin
     if powered and p.gearDown then gl := 1;
     par.set(Arr([pw + card, sb, bc, gl]), 20);
   end;
+  if Integer(p.spec.id) = 12 then a350Rows(h, agl0(lat, lon, h), hdg)
+  else if Integer(p.spec.id) = 1 then apRows;
   var c := ckCockpit;
   c.fill(0);
   var gs := vlength(sw.math.sub(p.vel, scale(up, dot(p.vel, up)))) * 1.94384;
@@ -4360,6 +5336,145 @@ begin
       nv.set(Arr([r.cdi, Coalesce(r.gs, 0), radios.obs, flags]));
     end;
   end;
+end;
+
+// Height above the ground here (m).
+function agl0(lat, lon, h: Float): Float;
+begin
+  var g := world.ground(lat, lon);
+  if Truthy(g) then result := h - JNum(g.h) else result := h;
+end;
+
+function bitIf(b: Boolean; v: Integer): Integer; begin if b then result := v else result := 0; end;
+function wrap360(x: Float): Float; begin result := FMod(FMod(x, 360) + 360, 360); end;
+
+// The 747's MCP windows: the autopilot's targets (rows 8 and 9 of a350Rows, the rest left 0).
+procedure apRows;
+begin
+  var r := ckA350;
+  r.fill(0);
+  var bits := bitIf(ap.on, 1) or bitIf(ap.at, 2) or bitIf(ap.vert = Vert.Vs, 64);
+  r.set(Arr([bits, wrap360(ap.hdg), ap.alt * 3.28084, ap.spd * 1.94384]), 0);
+  r.set(Arr([ap.vs * 196.85, 0, 0, 0]), 4);
+end;
+
+// What the A350's displays show past the other glass cockpits (game/scene.rs
+// cockpit_globals rows 8..11 and a350_globals rows 12..21; sw.render.deck350
+// reads them as P.a350[k - 8]). Speeds in knots indicated, angles in degrees.
+// Not in the web port's flight model, so fixed or derived: the flight
+// director (off: the autopilot here keeps no pitch and bank commands), the
+// cabin altitude schedule and speed trend as Rust's, CONF 1+F (never: lever 1 is CONF 1).
+procedure a350Rows(h, agl, hdg: Float);
+begin
+  var p := plane; var s := p.spec;
+  var kt := 1.94384;
+  var r := ckA350;
+  r.fill(0);
+  var setRow := procedure (row: Integer; v: Variant) begin r.set(v, (row - 8) * 4); end;
+  var en := enu(p.pos);
+  var east := en[0]; var north := en[1]; var up := en[2];
+  // Rows 8-11: the autopilot and the systems (deck650.wgsl's, Rust).
+  var latBits := 0;
+  if ap.lat = Lat.Hdg then latBits := 4 else if ap.lat = Lat.Nav then latBits := 8 else if ap.lat = Lat.Apr then latBits := 16;
+  var vertBits := 0;
+  if ap.vert = Vert.Alt then vertBits := 32 else if ap.vert = Vert.Vs then vertBits := 64 else if ap.vert = Vert.Gs then vertBits := 128;
+  var bits := bitIf(ap.on, 1) or bitIf(ap.at, 2) or latBits or vertBits or bitIf(ap.navCap, 256) or bitIf(ap.gsCap, 512) or bitIf(ap.altCap, 1024) or bitIf(ap.slow, 2048) or bitIf(ap.fast, 4096);
+  setRow(8, Arr([bits, wrap360(ap.hdg), ap.alt * 3.28084, ap.spd * kt]));
+  setRow(9, Arr([ap.vs * 196.85, deg(p.trim), p.speedbrake, p.spoilers]));
+  var flags := bitIf(p.running, 1) or bitIf(p.starterOn, 2) or bitIf(p.ignition, 4) or bitIf(p.sys.powered, 8) or bitIf(p.onGround, 16) or bitIf(p.parkingBrake, 32);
+  setRow(10, Arr([p.reverser, flags, Max(p.toeBrake[0], p.toeBrake[1]), p.alpha / Max(p.stallAlpha, 0.01)]));
+  var altFt := h * 3.28084; var aglFt := agl * 3.28084;
+  var kc := clamp((aglFt - 500) / 3000, 0, 1);
+  var cabin := altFt + Min(altFt * 0.095 - altFt, 0) * kc;
+  var air := sw.math.sub(p.vel, p.wind);
+  var acc := sw.math.sub(qRotate(p.rot, p.sf), scale(up, 9.81));
+  var trend: Float := 0;
+  if vlength(air) > 1 then trend := dot(acc, normalize(air)) * 6 * kt;
+  setRow(11, Arr([p.sys.elec.volts, p.sys.elec.amps, cabin, trend]));
+  // Row 12: the speed scale's bands (VLS 1.23 VS1g, alpha-prot 1.12, alpha-max 1.04; VMAX).
+  var ias := p.ias;
+  var mach := Max(p.mach, 0.01);
+  var vs1g := p.stallIasAt(p.flaps);
+  var mmoV: Float := 1e9;
+  if JNum(s.mmo) > 0 then mmoV := (ias * JNum(s.mmo)) / mach;
+  var vmax := Min(JNum(s.vne), mmoV);
+  if (p.flaps > 0.01) or (p.slats > 0.01) then vmax := Min(vmax, p.vfe);
+  if p.gear > 0.01 then vmax := Min(vmax, 250 / kt);
+  setRow(12, Arr([1.23 * vs1g * kt, 1.12 * vs1g * kt, 1.04 * vs1g * kt, vmax * kt]));
+  // Row 13: the configuration's characteristic speed, the next VFE, the flight path angle.
+  var confs: TIntArray := [0, 1, 3, 4, 5];
+  var conf := 0;
+  if (p.flapSet >= 0) and (p.flapSet < confs.Length) then conf := confs[p.flapSet];
+  var nfl := ArrLen(s.flaps);
+  var target := JNum(s.flaps[p.flapSet]) / JNum(s.flaps[nfl - 1]);
+  var slatT: Float := 0;
+  if p.flapSet > 0 then slatT := 1;
+  var moving := (Abs(p.flaps - target) > 0.01) or (Abs(p.slats - slatT) > 0.01);
+  var cs, ck: Float;
+  if conf = 0 then begin cs := 1.42 * p.stallIasAt(0); ck := 1; end
+  else if conf <= 2 then begin cs := 1.22 * p.stallIasAt(0); ck := 2; end
+  else if conf <= 4 then begin cs := 1.2 * p.stallIasAt(0.41); ck := 3; end
+  else begin cs := 0; ck := 0; end;
+  var vn := s.vfe[p.flapSet + 1];
+  var tas := vlength(p.airspeed);
+  var fpa: Float := 0;
+  if tas > 5 then fpa := deg(ArcSin(clamp(dot(p.vel, up) / Max(vlength(p.vel), 1), -1, 1)));
+  var vnK: Float := 0;
+  if (not IsUndef(vn)) and (JNum(vn) < 1e8) then vnK := JNum(vn) * kt;
+  setRow(13, Arr([cs * kt, ck, vnK, fpa]));
+  setRow(14, Arr([0, 0, 0, tas * kt]));
+  // Row 15: the wind (from, kt), NAV 1's DME (NM; -1 none), the flight time (s; -1 not flown).
+  var w := sw.math.sub(p.wind, scale(up, dot(p.wind, up)));
+  var windFrom := wrap360(deg(ArcTan2(-dot(w, east), -dot(w, north))));
+  var navst: Variant := JNull;
+  if p.sys.powered then navst := radios.nav;
+  var dme: Float := -1;
+  if Truthy(navst) then dme := vlength(sw.math.sub(stationPos(navst), p.pos)) / 1852;
+  if (not p.onGround) and (ias * kt > 60) and (ckFltT0 < 0) then ckFltT0 := p.t
+  else if p.onGround and (ias * kt < 30) then ckFltT0 := -1;
+  var flt: Float := -1;
+  if ckFltT0 >= 0 then flt := p.t - ckFltT0;
+  setRow(15, Arr([windFrom, vlength(w) * kt, dme, flt]));
+  // Row 16: UTC, THR (% of TOGA thrust here), the thrust limit (TOGA, or CLB taken as 89 %).
+  var fe := s.engine;
+  var thr := TPlane.fanThrust(fe, p.n1, tas, h) / Max(TPlane.fanThrust(fe, 1, tas, h), 1);
+  var toga := p.onGround or (p.throttle > 0.97);
+  var lim: Float := 89; var limK: Float := 2;
+  if toga then begin lim := 100; limK := 1; end;
+  setRow(16, Arr([FMod(FMod(stTod * 3600 + p.t, 86400) + 86400, 86400), thr * 100, lim, limK]));
+  // Row 17: the SD's page by flight phase (0 DOOR, 1 ENG, 2 WHEEL, 3 F/CTL, 4 CRUISE), the configuration.
+  var st := p.stick;
+  var page: Integer;
+  if p.onGround then
+  begin
+    if (not p.running) and not p.starterOn then page := 0
+    else if p.starterOn or (not p.running) or (p.throttle > 0.7) then page := 1
+    else if Max(Abs(st[0]), Abs(st[2])) > 0.3 then page := 3
+    else page := 2;
+  end
+  else if p.gear > 0.01 then page := 2
+  else if (p.flaps > 0.01) or (p.slats > 0.01) or (aglFt < 1500) then page := 1
+  else page := 4;
+  var mv := 0;
+  if moving then mv := 10;
+  setRow(17, Arr([page, conf + mv, p.slats, p.flaps]));
+  // Row 18: weight, CG (% MAC), fuel used since the engines were started, door 1L.
+  if (not p.running) or (ckFuRef < 0) then ckFuRef := p.fuel;
+  setRow(18, Arr([p.mass, p.cg * 100, Max(ckFuRef - p.fuel, 0), p.canopy]));
+  var gv := sw.math.sub(p.vel, scale(up, dot(p.vel, up)));
+  var trk: Float;
+  if vlength(gv) > 5 then trk := wrap360(deg(ArcTan2(dot(gv, east), dot(gv, north)))) else trk := wrap360(deg(hdg));
+  setRow(19, Arr([st[0], st[2], st[1], trk]));
+  // Row 20: NAV 1 (an ILS's course, -1 a VOR; MHz), the ND's range (NM).
+  var course: Variant := -1;
+  if Truthy(navst) and SameValue(navst.kind, Kind.Ils) then course := navst.course;
+  var navMhz: Float := 0; var navOn: Float := 0;
+  if Truthy(navst) then begin navMhz := JNum(navst.freqKhz) / 1000; navOn := 1; end;
+  setRow(20, Arr([course, navMhz, navOn, ND_RANGES[Round(Min(JNum(Coalesce(p.ndRange, 2)), 7))]]));
+  // Row 21: the levers (%), N2 and N3 (a three-spool engine: from N1, an estimate).
+  var x := clamp((p.n1 - JNum(fe.idle)) / (1 - JNum(fe.idle)), 0, 1.1);
+  var spd := Min(p.n1 / Max(JNum(fe.idle), 0.05), 1);
+  setRow(21, Arr([p.throttle * 100, (0.55 + 0.4 * x) * spd * 100, (0.66 + 0.32 * x) * spd * 100, p.throttle * 100]));
 end;
 
 function navLine: String;
@@ -4414,7 +5529,12 @@ begin
     if p.spoilers > 0.05 then eng := eng + 'STÖRKLAPPEN ' + Fixed(p.spoilers * 100, 0) + '%  ';
     if p.reverser > 0.05 then eng := eng + 'SCHUBUMKEHR  ';
   end
-  else eng := JStr(MathRound((p.propRate * 60) / (2 * PI))) + ' RPM  GEMISCH ' + Fixed(p.mixture * 100, 0) + '%  ';
+  else
+  begin
+    var rotor := '';
+    if Truthy(p.spec.rotor) then rotor := 'ROTOR ';
+    eng := rotor + JStr(MathRound((p.propRate * 60) / (2 * PI))) + ' RPM  GEMISCH ' + Fixed(p.mixture * 100, 0) + '%  ';
+  end;
   var running: String;
   if p.running then
   begin
@@ -4438,7 +5558,7 @@ begin
   if Truthy(stCrash) then
   begin
     var whys := O(['wing', 'Tank aufgerissen', 'tail', 'Heck am Boden', 'cabin', 'Rumpf am Boden', 'nose', 'Bug am Boden', 'water', 'Wasser',
-      'over-g', 'Überlast, Flügel gebrochen', 'tree', 'Baum', 'building', 'Gebäude', 'engine', 'Triebwerk am Boden']);
+      'over-g', 'Überlast, Flügel gebrochen', 'tree', 'Baum', 'building', 'Gebäude', 'turbine', 'Windrad', 'engine', 'Triebwerk am Boden']);
     var why := JStr(OrElse(whys[stCrash.cause], stCrash.cause));
     var i := stCrash.info;
     var det := '';

@@ -1,4 +1,4 @@
-unit sw.plane;
+﻿unit sw.plane;
 
 // 1:1 port of NativeJS/src/plane.js
 // The aircraft's systems and the six-degree-of-freedom flight model (port of
@@ -30,7 +30,7 @@ unit sw.plane;
 interface
 
 uses
-  qtx.sysutils, sw.js, sw.math, sw.geo, sw.aircraft.spec, sw.damage, sw.airframe;
+  qtx.sysutils, sw.js, sw.math, sw.geo, sw.aircraft.spec, sw.damage, sw.airframe, sw.icing, sw.gust, sw.wake;
 
 type
   // What the air around the aircraft does beyond the mean wind (weather::Air). Default: calm.
@@ -133,7 +133,11 @@ type
     air: TAir;
     // turbulent part of the air's motion (planet frame), and rotational gusts (body, rad/s)
     gust, gustRot: TVec;
-    _gustA, _gustB, _rotA, _rotB, _gustS: TVec;
+    // the turbulence the aircraft flies through (sw.gust), and where on the airframe it is felt
+    gusts: TGustField;
+    probes: TVecArray;
+    // other aircraft's wake vortices near the aircraft (sw.wake TWakes.near), set by the caller
+    wake: TWakeSegs;
     _burst: Float;
     // pilot's head sway (body frame, m)
     head, _headV: TVec;
@@ -149,6 +153,16 @@ type
     mixture: Float;
     running, starterOn, cranking, parkingBrake: Boolean;
     toeBrake: TFloatArray;
+    // ice (sw.icing): what has built up, the air as icing goes (caller sets, weather applyTo), and the heat against it
+    ice: TIce;
+    iceEnv: TIceEnv;
+    pitotHeat, antiIce, carbHeat: Boolean;
+    // a pushback tug (ground.js): the speed (m/s, backwards) it holds, or null
+    tow: Variant;
+    // the 747 navigation display's range setting (null: the default)
+    ndRange: Variant;
+    // helicopter (stepRotor) state: low rotor rpm and retreating blade stall noted
+    _lowRpm, _rbs: Boolean;
     landingLights: Boolean;
     fuelSelector: Integer;
     engineHours: Float;
@@ -329,6 +343,9 @@ function liftDrag(spec: TSpec; alpha, beta, flapCl, stall, flaps, gear, spoilers
 function stallAmount(stallA, alpha: Float): Float;
 
 implementation
+
+// (TPlane.probes hides sw.gust PROBES inside the class)
+const NPROBES = PROBES;
 
 function NEG_Z: TVec; begin result := [0.0, 0.0, -1.0]; end;
 
@@ -579,11 +596,9 @@ begin
   air := TAir.Create;
   gust := [0.0, 0.0, 0.0];
   gustRot := [0.0, 0.0, 0.0];
-  _gustA := [0.0, 0.0, 0.0];
-  _gustB := [0.0, 0.0, 0.0];
-  _rotA := [0.0, 0.0, 0.0];
-  _rotB := [0.0, 0.0, 0.0];
-  _gustS := [0.0, 0.0, 0.0];
+  gusts := TGustField.Create($5eed, JNum(spec.wingArea) / Max(JNum(spec.b), 1));
+  probes := gustProbes(spec);
+  wake := [];
   _burst := 0;
   head := [0.0, 0.0, 0.0];
   _headV := [0.0, 0.0, 0.0];
@@ -599,6 +614,18 @@ begin
   cranking := false;
   parkingBrake := false;
   toeBrake := [0.0, 0.0];
+  ice := TIce.Create;
+  iceEnv := new TIceEnv;
+  iceEnv.oatC := 15;
+  iceEnv.wet := 0;
+  iceEnv.humidity := 0.5;
+  pitotHeat := false;
+  antiIce := false;
+  carbHeat := false;
+  tow := JNull;
+  ndRange := Undefined;
+  _lowRpm := false;
+  _rbs := false;
   landingLights := true;
   fuelSelector := FS_CENTER;
   engineHours := 1834.6;
@@ -666,12 +693,24 @@ begin
   var ax := Abs(ps[0]) * 1000;
   asm @seed = Math.floor(@ax) | 1; end;
   p._rng := TPlaneRng.Create(seed);
+  var gseed: Float;
+  var az := Abs(ps[2]) * 1000;
+  asm @gseed = Math.floor(@ax) ^ Math.floor(@az); end;
+  p.gusts := TGustField.Create(gseed, JNum(aspec.wingArea) / Max(JNum(aspec.b), 1));
   var rho := density(alt);
   p.trim := p._alphaLevel(speed, rho, 0);
   if speed > 20 then p.throttle := p._throttleFor(speed, alt, 0, 0, 0) else p.throttle := 0;
   p._charge := p.throttle;
   p._settleEngine(speed, alt);
   p.rot := qMul(qFromCols(cross(f, u), u, scale(f, -1)), qRotX(p.trim));
+  // a helicopter: level, the rotor at its governed speed, about the collective of level flight
+  if Truthy(aspec.rotor) then
+  begin
+    p.trim := 0;
+    p.rot := qFromCols(cross(f, u), u, scale(f, -1));
+    p.propRate := (JNum(aspec.rotor.rpm) * TAU) / 60;
+    p.throttle := 0.6;
+  end;
   result := p;
 end;
 
@@ -709,6 +748,12 @@ begin
   p.trim := Min(0.08, Max((clMax / 1.5625 - cl0) / clA, 0));
   p.onGround := true;
   p.release;
+  // a helicopter standing with its engine running: the rotor turning, the collective down
+  if Truthy(aspec.rotor) then
+  begin
+    p.propRate := (JNum(aspec.rotor.rpm) * TAU) / 60;
+    p.throttle := 0.15;
+  end;
   result := p;
 end;
 
@@ -748,7 +793,9 @@ end;
 
 function TPlane.mass: Float;
 begin
-  result := JNum(spec.mass) + fuel - 0.5 * JNum(spec.fuelKg) + payload - JNum(spec.payload[0]);
+  var im: Float := 0;
+  if ice <> nil then im := ice.mass(JNum(spec.wingArea));
+  result := JNum(spec.mass) + fuel - 0.5 * JNum(spec.fuelKg) + payload - JNum(spec.payload[0]) + im;
 end;
 
 function TPlane.cg: Float;
@@ -777,6 +824,7 @@ end;
 
 procedure TPlane.coldAndDark;
 begin
+  if Truthy(spec.rotor) then propRate := 0;
   ignition := false;
   mixture := 0;
   running := false;
@@ -816,7 +864,7 @@ end;
 
 function TPlane.stallAlpha: Float;
 begin
-  result := JNum(spec.stallAlpha) - JNum(spec.stallFlap) * flaps + JNum(spec.stallSlat) * slats;
+  result := JNum(spec.stallAlpha) - JNum(spec.stallFlap) * flaps + JNum(spec.stallSlat) * slats - ice.stallLoss;
 end;
 
 function TPlane.flapDeg: Float;
@@ -1087,52 +1135,62 @@ procedure TPlane._turbulence(dt, v: Float; const upw: TVec);
 begin
   var ai := air;
   var vt := Max(v, 12);
+  // Bursts: a slow random level (patches a kilometre or two long) scales the
+  // eddies up and down, lognormal with the mean variance unchanged: quiet
+  // stretches, then a run of hard jolts. Rougher air is patchier.
   var eb := Exp((-vt * dt) / 1200);
   var nb := _gauss;
   _burst := _burst * eb + Sqrt(1 - eb * eb) * nb;
   var a := 0.3 + 0.2 * smoothstep(1, 5, ai.sigmaW);
   var m := Min(Exp(a * _burst - a * a), 3);
-  var len: TVec := [ai.lenH, ai.lenH, ai.lenW];
-  var sig: TVec := [ai.sigmaH, ai.sigmaH, ai.sigmaW];
-  var g1 := _gauss; var g2 := _gauss; var g3 := _gauss;
-  var n: TVec := [g1, g2, g3];
-  var e1 := expc(scale(divc([1.0, 1.0, 1.0], len), -vt * dt));
-  var e2 := expc(scale(divc([1.0, 1.0, 1.0], len), -vt * dt * 4));
-  var big := scale(sig, 0.8 * (0.4 + 0.6 * m));
-  _gustA := add(mulc(_gustA, e1), mulc(mulc(big, keepc(e1)), n));
-  var e2m: TVec := [1 - e2[0], 1 - e2[1], 1 - e2[2]];
-  _gustB := add(mulc(_gustB, e2), mulc(_gustA, e2m));
-  var ls: TVec := [];
-  for var l in len do ls.Add(clamp(l / 10, 6, 45));
-  var es: TVec := [];
-  for var l in ls do es.Add(Exp((-vt * dt) / l));
-  g1 := _gauss; g2 := _gauss; g3 := _gauss;
-  n := [g1, g2, g3];
-  _gustS := add(mulc(_gustS, es), mulc(mulc(scale(sig, 0.6 * m), keepc(es)), n));
-  var b := JNum(spec.b);
-  var span: TVec := [];
-  for var l in ls do span.Add(Sqrt(l / (l + 0.5 * b)));
-  var g := add(scale(_gustB, 1.118), mulc(_gustS, span));
-  var airV := sw.math.sub(vel, wind);
-  var along := sw.math.sub(airV, scale(upw, dot(airV, upw)));
-  if lengthSq(along) < 1 then
+  var gf := gusts;
+  gf.setAir(ai.sigmaH * m, ai.lenH, ai.sigmaW * m, ai.lenW);
+  // the field drifts with the air (the mean wind, not its gusts)
+  gf.advance(dt, wind, Max(ai.sigmaH, ai.sigmaW));
+  var calm := gf.calm;
+  var wk := wake;
+  if calm and (wk.Length = 0) then
   begin
-    var f := forward;
-    along := sw.math.sub(f, scale(upw, dot(f, upw)));
+    gust := [0.0, 0.0, 0.0];
+    gustRot := [0.0, 0.0, 0.0];
+    exit;
   end;
-  along := normalizeOrZero(along);
-  var across := cross(along, upw);
-  gust := add(add(scale(along, g[0]), scale(across, g[1])), scale(upw, g[2]));
-  var lr := b * 2.5;
-  var bigR := Sqrt(11 / b);
-  var sr := scale([0.018 * ai.sigmaW, 0.02 * ai.sigmaH, 0.03 * ai.sigmaW], bigR * m);
-  g1 := _gauss; g2 := _gauss; g3 := _gauss;
-  n := [g1, g2, g3];
-  var r1 := Exp((-vt * dt) / lr);
-  var r2 := Exp((-vt * dt * 4) / lr);
-  _rotA := add(scale(_rotA, r1), scale(mulc(sr, n), Sqrt(Max(1 - r1 * r1, 0))));
-  _rotB := add(scale(_rotB, r2), scale(_rotA, 1 - r2));
-  gustRot := scale(_rotB, 1.118 * smoothstep(5, 25, v));
+  var pr := probes;
+  var inv := qConj(rot);
+  // the eddies, and any other aircraft's wake vortices
+  var g: TVecArray := [];
+  for var r in pr do
+  begin
+    var at := add(pos, qRotate(rot, r));
+    var u: TVec;
+    if calm then u := [0.0, 0.0, 0.0] else u := gf.at(at, upw);
+    if wk.Length > 0 then g.Add(add(u, induced(wk, at))) else g.Add(u);
+  end;
+  // the wing's probes: the CG and the stations along each half
+  var wing := NPROBES - 2;
+  var mean: TVec := [0.0, 0.0, 0.0];
+  for var i := 0 to wing - 1 do mean := add(mean, g[i]);
+  gust := scale(mean, 1 / wing);
+  var d: TVecArray := [];
+  for var u in g do d.Add(qRotate(inv, sw.math.sub(u, gust)));
+  // u(r) - u0 = w_air x r: across the span (x) the vertical gust gives
+  // w_z = du_y/dx (fitted along the whole wing, as its lift spreads the
+  // gust's push); along the fuselage (z) the vertical gust gives
+  // w_x = -du_y/dz and the side gust w_y = du_x/dz.
+  var sxy: Float := 0;
+  var sxx: Float := 0;
+  for var i := 0 to wing - 1 do
+  begin
+    sxy := sxy + pr[i][0] * d[i][1];
+    sxx := sxx + pr[i][0] * pr[i][0];
+  end;
+  var nose := wing;
+  var tail := wing + 1;
+  var dz := pr[tail][2] - pr[nose][2];
+  var wz := sxy / Max(sxx, 1e-6);
+  var wx := -(d[tail][1] - d[nose][1]) / dz;
+  var wy := (d[tail][0] - d[nose][0]) / dz;
+  gustRot := scale([wx, wy, wz], smoothstep(5, 25, v));
 end;
 
 // ---------------------------------------------------------------- reduced damage
@@ -1856,15 +1914,242 @@ end;
 
 // ---------------------------------------------------------------- step
 
+// ---------------------------------------------------------------- the helicopter (heli.js)
+// A helicopter (port of src/plane/heli.rs): the collective (the throttle
+// lever) sets the main rotor's thrust, the cyclic (the stick) tilts the disc
+// and with it the fuselage, the pedals work the tail rotor against the main
+// rotor's torque. The rotor turns at its governed speed while the engine runs
+// and is kept up by the air in an autorotation when it stops (collective
+// down). Thrust grows with translational lift past about 15 kt and in ground
+// effect within a rotor diameter of the ground; it stands on skids. A
+// handling model tuned to a light piston helicopter's published figures, not
+// blade element theory. (heli.js and plane.js import each other: in Pascal
+// stepRotor is part of sw.plane.)
+//
+// spec.rotor = { radius (m), rpm, thrust (N at sea level, full collective,
+// governed speed), hub, tail (body frame), dragArea (m²), cyclic (rad/s² at
+// full stick), pedal (N m), vne (m/s, true) }; the skids are spec.gear's legs.
+
+function heliSmooth(a, b, x: Float): Float;
+begin
+  var t := Min(Max((x - a) / (b - a), 0), 1);
+  result := t * t * (3 - 2 * t);
+end;
+
+function heliClamp(x, a, b: Float): Float;
+begin
+  result := Min(Max(x, a), b);
+end;
+
+// [ground - height, water, ground] at q, or null
+function heliHeight(world: Variant; const q: TVec): Variant;
+begin
+  var lla := posToLla(q);
+  var gg := world.ground(lla[0], lla[1]);
+  if Truthy(gg) then result := Arr([Float(gg.h) - lla[2], Truthy(gg.water), gg.h]) else result := JNull;
+end;
+
+// One step of a helicopter (heli.rs step_rotor). Returns an impact (p._impact) when it crashes, else null.
+function stepRotor(p: TPlane; dt: Float; c: TControls; world, rs: Variant): Variant;
+begin
+  var spec := p.spec;
+  p.dmg.vibe := 0;
+  // the collective: the lever stays where it is put
+  if not IsNullish(c.throttleSet) then p.throttle := heliClamp(JNum(c.throttleSet), 0, 1)
+  else p.throttle := heliClamp(p.throttle + c.throttle * dt * 0.45, 0, 1);
+  var target: TVec := [c.pitch, c.yaw, c.roll];
+  p.stick := add(p.stick, scale(sw.math.sub(target, p.stick), Min(dt * 6, 1)));
+  var lla := posToLla(p.pos);
+  var h := lla[2];
+  var upw := normalize(p.pos);
+  var rho := density(h);
+  var ground := world.ground(lla[0], lla[1]);
+  var massKg := p.mass;
+  var I := TVec(spec.inertia);
+  var radius: Float := rs.radius;
+  var w0 := (JNum(rs.rpm) * 2 * PI) / 60;
+  // an air start comes with the rotor turning
+  if (not p.onGround) and p.running and (p.propRate < 1) then p.propRate := w0;
+  // the engine: it fires with the magnetos, fuel and the starter (or the rotor turning it)
+  var cranking := (c.starter or (p._autoStart > 0)) and p.sys.powered;
+  p.cranking := cranking;
+  var turning := (p.propRate > 0.15 * w0) or cranking;
+  p.running := p.ignition and (p.fuel > 0) and (p.mixture > 0.08) and turning and (p.dmg.engine > 0) and not p.sys.fail.engine;
+  // (the starter stays on until the engine has the rotor turning on its own)
+  if p._autoStart > 0 then
+  begin
+    if p.running and (p.propRate > 0.3 * w0) then p._autoStart := 0 else p._autoStart := p._autoStart - dt;
+  end;
+  // the rotor's speed: the governor holds it with the engine running; without,
+  // the air through the disc keeps it turning in a descent with the collective down
+  var airV := sw.math.sub(p.vel, p.wind);
+  var vz := dot(airV, upw);
+  var w := p.propRate;
+  var load := p.throttle;
+  var drive: Float := 0;
+  if p.running then drive := (w0 * 1.02 - w) * 0.9;
+  var windmill: Float := 0;
+  if not p.running then windmill := Max(-vz, 0) * 0.55 * (1 - load) - 2 * load;
+  var drag := 0.012 * w * (0.4 + load) * RT(rho / RHO0);
+  var crk: Float := 0;
+  if cranking and not p.running then crk := 3;
+  p.propRate := heliClamp(w + (drive + windmill - drag + crk) * dt, 0, w0 * 1.15);
+  p.prop := p.prop + p.propRate * dt;
+  var rpmK := p.propRate / w0;
+  if p.running and (rpmK < 0.9) and (not p.onGround) and not p._lowRpm then
+  begin
+    p._note('LOW ROTOR RPM');
+    p._lowRpm := true;
+  end
+  else if rpmK > 0.95 then p._lowRpm := false;
+  // fuel: about 40 kg an hour in a hover, at full collective a bit more
+  var ff0: Float := spec.fuelFlow[0];
+  var ff1: Float := spec.fuelFlow[1];
+  if p.running then p.fuelFlow := ff0 + (ff1 - ff0) * load else p.fuelFlow := 0;
+  p.fuel := Max(p.fuel - p.fuelFlow * dt, 0);
+  p.power := load * rpmK;
+  p.sys.update(dt, p.running and (rpmK > 0.8), cranking, true);
+
+  // the main rotor's thrust, along the disc tilted by the cyclic
+  var gh: Float;
+  if Truthy(ground) then gh := ground.h else gh := h - 1000;
+  var agl := h - gh;
+  var horiz := vlength(sw.math.sub(airV, scale(upw, vz)));
+  var tl := 1 + 0.16 * heliSmooth(6, 14, horiz) - 0.1 * heliSmooth(45, 70, horiz);
+  var ge := 1 + 0.14 * (1 - heliClamp(agl / (2 * radius), 0, 1));
+  var inflow := heliClamp(1 - 0.045 * vz, 0.6, 1.35);
+  var rthrust: Float := rs.thrust;
+  var thrust := rthrust * Max(load * 1.08 - 0.04, 0) * rpmK * rpmK * RT(rho / RHO0) * tl * ge * inflow;
+  // (forward stick tips the disc forward, toward -z; right stick to the right, +x)
+  var disc := qMul(qAxisAngle([1.0, 0.0, 0.0], p.stick[0] * 0.1), qAxisAngle([0.0, 0.0, 1.0], -p.stick[2] * 0.09));
+  var discUp := qRotate(disc, [0.0, 1.0, 0.0]);
+  var inv := qConj(p.rot);
+  var forceB := scale(discUp, thrust);
+  // the fuselage's drag through the air
+  var vb := qRotate(inv, airV);
+  var v := vlength(vb);
+  forceB := sw.math.sub(forceB, scale(vb, 0.5 * rho * v * JNum(rs.dragArea)));
+  // the tail rotor against the torque: the pedals set its thrust
+  var rk: Float := 0.15;
+  if p.running then rk := 1;
+  var torque := rthrust * radius * 0.11 * load * rpmK * rk;
+  var pedal := -p.stick[1] * JNum(rs.pedal) * rpmK * rpmK;
+  var torqueB: TVec := [0.0, 0.0, 0.0];
+  // (the main rotor turns anticlockwise seen from above: the fuselage swings nose right without left pedal)
+  torqueB[1] := torqueB[1] + RT(-torque + torque * 0.9 + pedal);
+  // the cyclic tilts the disc and the fuselage hangs under it, damped by the rotor
+  var auth := rpmK * rpmK * (0.5 + 0.5 * heliClamp(thrust / (massKg * 9.81), 0, 1.5));
+  var cyc: Float := rs.cyclic;
+  torqueB[0] := torqueB[0] + I[0] * (p.stick[0] * cyc * auth - p.omega[0] * 2.2);
+  torqueB[2] := torqueB[2] + I[2] * (-p.stick[2] * cyc * 1.1 * auth - p.omega[2] * 2.6);
+  // (moving sideways, the tail swings the nose round into the way it is going)
+  var side: Float := 0;
+  if v > 15 then side := (vb[0] / v) * 0.8 * Min(v / 40, 1.5);
+  torqueB[1] := torqueB[1] + I[1] * (-p.omega[1] * 1.6 - side);
+  // a light stability augmentation: tipped over, it eases back toward level
+  var upB := qRotate(inv, upw);
+  torqueB[0] := torqueB[0] + I[0] * RT(upB[2] * 0.6);
+  torqueB[2] := torqueB[2] + I[2] * RT(-upB[0] * 0.5);
+  var g: Float := 9.81;
+  var forceW := add(sw.math.sub(qRotate(p.rot, forceB), scale(upw, massKg * g)), scale(p.gust, massKg * 0.05));
+  // the skids: four points with a spring and damper and the friction of steel on
+  // the ground; too hard, too far over, or the blades in the ground: a crash
+  p.onGround := false;
+  if Truthy(ground) and (h - gh < radius * 2 + 10) and (p.t > 1.5) then
+  begin
+    // the blade tips and the tail rotor
+    for var k := 0 to 7 do
+    begin
+      var a := (2 * PI * k) / 8;
+      var tip := add(TVec(rs.hub), qRotate(disc, [Cos(a) * radius, 0.0, Sin(a) * radius]));
+      var q := add(p.pos, qRotate(p.rot, tip));
+      var hh := heliHeight(world, q);
+      if Truthy(hh) and (Float(hh[0]) > 0) and (rpmK > 0.2) then
+      begin
+        p._note('ROTOR STRIKE');
+        exit(p._impact('rotor strike', q, Truthy(hh[1])));
+      end;
+    end;
+    var qt := add(p.pos, qRotate(p.rot, TVec(rs.tail)));
+    var ht := heliHeight(world, qt);
+    if Truthy(ht) and (Float(ht[0]) > 0) and (rpmK > 0.2) then
+    begin
+      p._note('TAIL ROTOR STRIKE');
+      exit(p._impact('tail rotor strike', qt, Truthy(ht[1])));
+    end;
+    var ks := (massKg * 9.81) / 4 / 0.05;
+    var cs := massKg * 2;
+    for var li := 0 to ArrLen(spec.gear) - 1 do
+    begin
+      var rb := TVec(spec.gear[li].at);
+      var ql := add(p.pos, qRotate(p.rot, rb));
+      var hl := heliHeight(world, ql);
+      if (not Truthy(hl)) or (Float(hl[0]) <= 0) then continue;
+      var pen: Float := hl[0];
+      var water := Truthy(hl[1]);
+      var pv := add(p.vel, qRotate(p.rot, cross(p.omega, rb)));
+      var vn := dot(pv, upw);
+      if (vn < -3.8) or water or (upB[1] < 0.72) then
+      begin
+        var why := 'hard landing';
+        if water then why := 'water' else if upB[1] < 0.72 then why := 'rolled over';
+        exit(p._impact(why, ql, water));
+      end;
+      p.onGround := true;
+      var nf := Max(pen * ks - vn * cs, 0);
+      var tang := sw.math.sub(pv, scale(upw, vn));
+      var mu: Float := 0.45;
+      if p.parkingBrake or c.brake then mu := 0.7;
+      var f := sw.math.sub(scale(upw, nf), scale(normalizeOrZero(tang), Min(mu * nf, vlength(tang) * cs)));
+      forceW := add(forceW, f);
+      var tb := cross(rb, qRotate(inv, f));
+      torqueB[0] := torqueB[0] + tb[0];
+      torqueB[1] := torqueB[1] + tb[1];
+      torqueB[2] := torqueB[2] + tb[2];
+    end;
+  end;
+  // settled on the skids, it stays put
+  if p.onGround and (p.throttle < 0.3) then p.omega := scale(p.omega, 0.9);
+  // the motion
+  var acc := scale(forceW, 1 / massKg);
+  p.sf := qRotate(inv, add(acc, scale(upw, g)));
+  p.gLoad := p.sf[1] / 9.81;
+  p.vel := add(p.vel, scale(acc, dt));
+  p.pos := add(p.pos, scale(p.vel, dt));
+  var Iw: TVec := [I[0] * p.omega[0], I[1] * p.omega[1], I[2] * p.omega[2]];
+  var gyro := cross(p.omega, Iw);
+  p.omega := add(p.omega, [((torqueB[0] - gyro[0]) / I[0]) * dt, ((torqueB[1] - gyro[1]) / I[1]) * dt, ((torqueB[2] - gyro[2]) / I[2]) * dt]);
+  var om := vlength(p.omega);
+  if om > 3 then p.omega := scale(p.omega, 3 / om);
+  p.rot := qNormalize(qMul(p.rot, qScaledAxis(scale(p.omega, dt))));
+  p.alpha := ArcTan2(-vb[1], -Min(vb[2], -0.1));
+  p.dmg.vibe := p.dmg.vibe + RT(Abs(1 - rpmK) * 0.6 + heliSmooth(60, 75, horiz) * 0.5);
+  if (horiz > JNum(rs.vne) * 1.15) and not p.onGround then
+  begin
+    if not p._rbs then p._note('RETREATING BLADE STALL');
+    p._rbs := true;
+    p.omega := add(p.omega, [0.0, 0.0, 0.4 * dt]);
+  end
+  else p._rbs := false;
+  result := JNull;
+end;
+
 function TPlane.step(dt: Float; c: TControls; world: Variant): Variant;
 begin
   if (not IsFiniteJS(dt)) or (dt <= 0) then exit(JNull);
   var snap := _snapshot;
+  var from := pos;
   var imp := _stepInner(dt, c, world);
   if not _isFinite then
   begin
     _restore(snap);
     exit(JNull);
+  end;
+  // what stands in the air (wind turbines): world.obstacle(from, to, radius) -> where it hit, or null
+  if (not (Truthy(imp) and Truthy(imp.crash))) and (not hold) and Truthy(world.obstacle) then
+  begin
+    var hp := world.obstacle(from, pos, Max(JNum(spec.b) * 0.35, 1.5));
+    if Truthy(hp) then exit(_impact('turbine', TVec(hp)));
   end;
   result := imp;
 end;
@@ -1926,8 +2211,17 @@ begin
   end;
   dmg.vibe := 0;
   for var i := 0 to 3 do _cool[i] := _cool[i] - dt;
+  // a helicopter flies on its rotor (heli.js), not the wing
+  if Truthy(sp.rotor) then
+  begin
+    _turbulence(dt, vlength(sw.math.sub(vel, wind)), normalize(pos));
+    exit(stepRotor(Self, dt, c, world, sp.rotor));
+  end;
   if not IsNullish(c.throttleSet) then throttle := clamp(JNum(c.throttleSet), 0, 1)
   else throttle := clamp(throttle + c.throttle * dt * 0.6, 0, 1);
+  // ice on the wings, the pitot and in the carburettor
+  var heat := O(['pitot', pitotHeat, 'antiIce', antiIce, 'carb', carbHeat]);
+  ice.step(dt, iceEnv, heat, vlength(airspeed), peKind = EngineKind_Piston, throttle, not onGround);
   // Control surfaces do not snap.
   var tgtStick: TVec := [c.pitch, c.yaw, c.roll];
   stick := addScaled(stick, sw.math.sub(tgtStick, stick), Min(dt * 7, 1));
@@ -2021,6 +2315,9 @@ begin
     end;
     var lc := liftDrag(sp, al, beta, flapCl, stall, flaps, gear, spoilers, ge);
     var cl := lc[0]; var cd := lc[1];
+    // ice spoils the leading edges: less lift, more drag
+    cl := cl * ice.liftK;
+    cd := cd + ice.dragAdd;
     // ragged stumps and missing fairings all drag
     var rag := (span - dm.wing[0] + RT(span - dm.wing[1])) / kScale;
     var scr: Float := 0;
@@ -2135,7 +2432,7 @@ begin
     running := ignition and (fuelSelector <> FS_OFF) and (fuel > 0) and (mixture > 0.08) and (w > 8) and (eng > 0) and not sys.fail.engine;
     var mix := smoothstep(0.08, 0.45, mixture);
     var qEng: Float := 0;
-    if running then qEng := engineTorque(pe, _charge, rho, c.boost, eng) * mix;
+    if running then qEng := engineTorque(pe, _charge, rho, c.boost, eng) * mix * ice.engineK(carbHeat);
     if crankingL then qEng := qEng + 120 * Max(1 - w / 25, 0);
     if _autoStart > 0 then
     begin
@@ -2251,6 +2548,12 @@ begin
   var crankingNow := (not running) and (c.starter or (_autoStart > 0) or starterOn);
   sys.update(dt, charging, crankingNow, true);
 
+  // a pushback tug holds the speed it is set to, backwards (body +z is aft)
+  if not IsNullish(tow) then
+  begin
+    var vzb := qRotate(qConj(rot), vel)[2];
+    forceB := add(forceB, [0.0, 0.0, clamp(massKg * 1.5 * (JNum(tow) - vzb), -0.25 * massKg * 9.81, 0.25 * massKg * 9.81)]);
+  end;
   // Ground contact.
   var forceW := addScaled(qRotate(rot, forceB), upw, -massKg * 9.81);
   var torqueB: TVec := [0.0, 0.0, 0.0];
@@ -2712,6 +3015,16 @@ begin
   result.fuelValve := fuelSelector;
   result.landingLights := b01(landingLights);
   result.cowlFlaps := cowlFlaps;
+  result.slats := slats;
+  result.spoilers := spoilers;
+  result.spoilerL := input('Spoiler', -1);
+  result.spoilerR := input('Spoiler', 1);
+  result.reverser := reverser;
+  result.speedbrake := speedbrake;
+  result.fuelControl := b01(ignition);
+  result.battery := b01(sys.elec.master);
+  // (the A350's EFIS range selector, main.js nd_range_up / nd_range_down)
+  result.ndRange := Coalesce(ndRange, 2);
 end;
 
 end.

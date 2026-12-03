@@ -120,8 +120,7 @@ summary { cursor: pointer; padding: 4px 0; }
 .sw-box-head { display: flex; align-items: center; gap: 12px; padding: clamp(8px, 1.6vh, 16px) 20px; }
 .sw-box-head > .ic { width: clamp(28px, 4.2vh, 42px); height: clamp(28px, 4.2vh, 42px); }
 .sw-box-head h2 { flex: 1; margin: 0; font-size: 21px; font-weight: 600; }
-.sw-fold { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; transition: transform 0.2s; }
-.sw-fold.folded { transform: rotate(180deg); }
+.sw-right > .sw-start { margin-bottom: clamp(8px, 1.4vh, 14px); }
 .sw-box-body { padding: 0 0 clamp(10px, 1.8vh, 18px); }
 .sw-sect { padding: clamp(6px, 1.2vh, 12px) 22px; border-top: 1px solid var(--line); }
 .sw-time { background: rgba(255, 255, 255, 0.04); }
@@ -134,7 +133,7 @@ summary { cursor: pointer; padding: 4px 0; }
 .sw-row input[type=range] { flex: 1; }
 .sw-sect .opts { margin-top: 8px; }
 #wx-preset { margin-top: 10px; }
-#wx-preview { position: relative; width: 100%; aspect-ratio: 308 / 116; margin-top: 10px; border-radius: 8px; overflow: hidden; }
+#wx-preview { position: relative; width: 100%; aspect-ratio: 308 / 84; margin-top: 10px; border-radius: 8px; overflow: hidden; }
 #wx-preview canvas, #wx-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
 #wx-img.night { filter: brightness(0.32) saturate(0.7) hue-rotate(10deg); }
 .sw-start, .sw-install { display: flex; align-items: center; justify-content: center; gap: 10px; width: calc(100% - 44px); margin: clamp(8px, 1.4vh, 14px) 22px 0; padding: clamp(9px, 1.2vh, 12px); border: 0; border-radius: 9px; font-weight: 600; font-size: 16px; }
@@ -414,7 +413,10 @@ summary { cursor: pointer; padding: 4px 0; }
 .h-tile.add .h-img { border: 1px dashed rgba(255, 255, 255, 0.25); background: none; }
 .h-detail { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; padding: 4px 14px 10px; border-radius: 10px; background: rgba(0, 0, 0, 0.2); border: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.18) transparent; }
 .h-hero { display: grid; place-items: center; height: clamp(120px, 28vh, 300px); background: radial-gradient(ellipse at 50% 65%, rgba(90, 169, 255, 0.18), transparent 70%); }
-.h-hero img { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45)); }
+.h-hero img { max-width: 100%; max-height: clamp(120px, 28vh, 300px); object-fit: contain; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45)); }
+/* the fly button stays in sight when the details scroll on a small screen */
+.h-detail > .sw-mbtns { position: sticky; bottom: 0; margin-top: 10px; padding: 6px 0 0; }
+.h-detail > .sw-mbtns .sw-btn { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55); }
 .h-noimg { color: var(--dim); font-style: normal; }
 .h-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .h-head h4 { margin: 0; font-size: 22px; font-weight: 600; }
@@ -720,3 +722,103 @@ body.touch-fly #hud-left, body.touch-fly #hud-right { top: 32%; }
   /* the radio panel: top middle, between the figures */
   body.touch-fly #atc { left: 50%; right: auto; transform: translateX(-50%); width: min(360px, calc(100vw - 2 * 170px)); max-height: 46vh; }
 }
+
+/* ---------------------------------------------------------------- checklist (checklist_ui.js) */
+#checklist { position: fixed; top: 14px; left: 16px; z-index: 4; width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - 28px); overflow: auto; padding: 10px 12px; border-radius: 12px; background: rgba(10, 16, 26, 0.88); border: 1px solid rgba(97, 216, 232, 0.35); backdrop-filter: blur(10px); box-shadow: 0 8px 26px rgba(0, 0, 0, 0.4); font-size: 13px; }
+#checklist[hidden] { display: none; }
+.ck-head { display: flex; align-items: center; gap: 8px; }
+.ck-head b { flex: 1; font-size: 15px; }
+.ck-head button { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: rgba(255, 255, 255, 0.08); font-size: 16px; }
+.ck-head button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.18); }
+.ck-head button:disabled { opacity: 0.3; }
+.ck-n { color: var(--dim); font: 600 12px ui-monospace, Menlo, monospace; }
+.ck-n.all { color: #6ed282; }
+.ck-bar { height: 3px; margin: 8px 0; border-radius: 2px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.ck-bar i { display: block; height: 100%; background: #61d8e8; transition: width 0.2s; }
+.ck-bar i.all { background: #6ed282; }
+.ck-items { display: grid; gap: 2px; }
+.ck-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; text-align: left; font-size: 13px; color: inherit; }
+.ck-item:hover { background: rgba(255, 255, 255, 0.06); }
+.ck-item.next { background: rgba(97, 216, 232, 0.12); }
+.ck-box { flex: none; width: 15px; height: 15px; border-radius: 3px; border: 1.3px solid rgba(255, 255, 255, 0.45); }
+.ck-item.next .ck-box { border-color: rgba(255, 255, 255, 0.8); }
+.ck-item.done { color: var(--dim); }
+.ck-item.done .ck-box { border-color: #6ed282; background: rgba(110, 210, 130, 0.22) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%236ed282' stroke-width='2'/%3E%3C/svg%3E") center/100% no-repeat; }
+.ck-dots { flex: 1; min-width: 12px; border-bottom: 1px dotted rgba(255, 255, 255, 0.22); transform: translateY(4px); }
+.ck-state { font: 600 11.5px ui-monospace, Menlo, monospace; color: #9fe6ef; text-align: right; }
+.ck-item.done .ck-state { color: var(--dim); }
+.ck-item.auto .ck-what::after { content: ' ⚙'; font-size: 10px; opacity: 0.45; }
+.ck-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.ck-link { padding: 4px 0; border: 0; background: none; color: var(--dim); font-size: 12px; text-decoration: underline; }
+.ck-next { padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); font-size: 12px; }
+.ck-next.ready { border-color: #61d8e8; background: rgba(97, 216, 232, 0.16); }
+.ck-lists { display: flex; gap: 4px; margin-top: 8px; }
+.ck-lists button { flex: 1; height: 5px; padding: 0; border: 0; border-radius: 3px; background: rgba(255, 255, 255, 0.14); }
+.ck-lists button.all { background: rgba(110, 210, 130, 0.55); }
+.ck-lists button.on { background: #61d8e8; }
+.ck-none { color: var(--dim); }
+
+/* ---------------------------------------------------------------- saved flights and replay (flights_ui.js) */
+.fl-body { display: grid; gap: 14px; padding: 4px 2px; overflow: auto; }
+.fl-box { padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); }
+.fl-box h3 { margin: 0 0 8px; font-size: 14px; }
+.fl-box.off { opacity: 0.55; }
+.fl-row { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+.fl-row input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(0, 0, 0, 0.25); color: inherit; }
+.fl-note { margin: 4px 0; color: var(--dim); font-size: 12.5px; }
+.fl-list { display: grid; gap: 6px; }
+.fl-item { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 9px; background: rgba(255, 255, 255, 0.04); }
+.fl-item > div { flex: 1; min-width: 0; }
+.fl-item b { display: block; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-item small { color: var(--dim); font-size: 12px; }
+#replay { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 6px; width: min(760px, calc(100vw - 32px)); padding: 10px 12px; border-radius: 12px; background: rgba(10, 16, 26, 0.88); border: 1px solid rgba(97, 216, 232, 0.35); backdrop-filter: blur(10px); font-size: 13px; }
+#replay[hidden] { display: none; }
+#replay b { color: #61d8e8; font-size: 13px; letter-spacing: 0.04em; }
+#replay #rp-t { min-width: 48px; font: 600 12.5px ui-monospace, Menlo, monospace; }
+#replay button { padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); font-size: 12px; }
+#replay button.on { border-color: #61d8e8; background: rgba(97, 216, 232, 0.18); }
+#replay button.fly { border-color: #65d6a1; background: rgba(101, 214, 161, 0.16); }
+#replay input[type=range] { flex: 1; min-width: 60px; }
+@media (max-width: 640px) { #replay [data-s="0.25"], #replay [data-s="0.5"] { display: none; } }
+.fl-row .sw-btn, .fl-item .sw-btn { flex: none; width: auto; min-width: 0; margin-top: 0; padding: 8px 14px; }
+.fl-item .sw-btn.ghost { padding: 8px 10px; }
+.fl-row input { flex: 1 1 auto; min-width: 120px; }
+
+/* ---------------------------------------------------------------- autopilot panel (apbar_ui.js) */
+#apbar { position: fixed; left: 50%; bottom: 122px; transform: translateX(-50%); z-index: 4; display: flex; gap: 6px; padding: 8px 10px; border-radius: 12px; background: rgba(10, 16, 26, 0.82); border: 1px solid rgba(255, 255, 255, 0.1); backdrop-filter: blur(8px); max-width: calc(100vw - 24px); overflow-x: auto; }
+#apbar[hidden] { display: none; }
+.ap-col { display: grid; gap: 5px; min-width: 64px; }
+.ap-key { height: 26px; padding: 0 8px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05); font: 700 12px ui-monospace, Menlo, monospace; letter-spacing: 0.04em; }
+.ap-key.on { border-color: #65d6a1; background: rgba(101, 214, 161, 0.28); color: #d9ffe9; box-shadow: 0 0 8px rgba(101, 214, 161, 0.35); }
+.ap-key.armed { border-color: #65d6a1; color: #9de8c2; }
+.ap-val { display: flex; align-items: center; height: 28px; border-radius: 6px; background: rgba(0, 0, 0, 0.35); overflow: hidden; }
+.ap-val.empty { background: transparent; }
+.ap-val button { width: 20px; height: 100%; padding: 0; border: 0; background: rgba(255, 255, 255, 0.06); font-size: 14px; }
+.ap-val button:hover { background: rgba(255, 255, 255, 0.16); }
+.ap-val span { flex: 1; text-align: center; font: 600 12px ui-monospace, Menlo, monospace; color: #ffb35c; cursor: pointer; white-space: nowrap; padding: 0 3px; }
+
+/* ---------------------------------------------------------------- ground services (ground_ui.js) */
+#groundsvc { position: fixed; top: 14px; left: 16px; z-index: 4; width: min(380px, calc(100vw - 32px)); padding: 10px 12px; border-radius: 12px; background: rgba(10, 16, 26, 0.88); border: 1px solid rgba(97, 216, 232, 0.35); backdrop-filter: blur(10px); box-shadow: 0 8px 26px rgba(0, 0, 0, 0.4); font-size: 13px; display: grid; gap: 8px; }
+#groundsvc[hidden] { display: none; }
+.gs-head b { font-size: 15px; }
+.gs-tile { padding: 8px 10px; border-radius: 9px; background: rgba(255, 255, 255, 0.04); }
+.gs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gs-tag { display: block; color: #9fe6ef; font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.gs-note { margin: 4px 0; color: var(--dim); font-size: 12.5px; }
+.gs-msg { margin: 0; color: #f2bd68; font-size: 12.5px; }
+.gs-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.gs-row button { padding: 5px 9px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); font-size: 12px; }
+.gs-row button:hover:not(:disabled) { border-color: #61d8e8; }
+.gs-row button.on { border-color: #65d6a1; background: rgba(101, 214, 161, 0.2); }
+.gs-row button:disabled { opacity: 0.35; }
+
+/* Placeholders while the menu's figures are still coming (main.js statusBar
+   fills them, prefillStatus first with the last ones seen): a soft shimmer
+   instead of dashes, gone by itself once there is text. */
+.sk:empty { display: inline-block; width: var(--sk, 4em); max-width: 100%; height: 0.8em; margin: 0.2em 0; border-radius: 4px; background: linear-gradient(90deg, rgba(255, 255, 255, 0.07) 25%, rgba(255, 255, 255, 0.18) 50%, rgba(255, 255, 255, 0.07) 75%); background-size: 200% 100%; animation: sk-shimmer 1.4s linear infinite; vertical-align: middle; }
+@keyframes sk-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .sk:empty { animation: none; } }
+
+.sw-card[hidden] { display: none; }
+/* the start screen has its own cards for this (Fortfahren, Flug starten) */
+.sw:not([data-pane]) .sw-right > .sw-start, .sw[data-pane="home"] .sw-right > .sw-start { display: none; }

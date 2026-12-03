@@ -1,4 +1,4 @@
-unit sw.pose;
+﻿unit sw.pose;
 
 // 1:1 port of NativeJS/src/pose.js
 // Port of `Plane::pose` (src/plane.rs) and the Input lookup it uses
@@ -51,7 +51,14 @@ begin
   if id = 'Roll' then exit(nz(s.aileron, 0));
   if id = 'Flaps' then exit(flaps);
   if id = 'FlapLever' then exit(nz(s.flapLever, flaps)); // the selected notch over the last one
-  if (id = 'Slats') or (id = 'Spoiler') then exit(0);
+  if id = 'Slats' then exit(nz(s.slats, 0)); // (the C172 has none)
+  if id = 'Spoiler' then
+  begin
+    // the speedbrake and, on the wing going down, the roll spoilers (Plane::input)
+    if arg < 0 then exit(nz(s.spoilerL, 0));
+    if arg > 0 then exit(nz(s.spoilerR, 0));
+    exit(nz(s.spoilers, 0));
+  end;
   if id = 'Gear' then exit(nz(s.gear, 1));
   if id = 'GearHandle' then
   begin
@@ -79,7 +86,9 @@ begin
     if not IsNullish(v) then exit(JNum(v));
     exit(b01(s.running));
   end;
-  if (id = 'FuelControl') or (id = 'Battery') then exit(1); // pair switches (airliners): on
+  if id = 'FuelControl' then exit(nz(s.fuelControl, 1)); // (the one fuel control: both levers)
+  if id = 'Battery' then exit(nz(s.battery, 1)); // (the one battery master: both switches)
+  if id = 'NdRange' then exit(nz(s.ndRange, 2));
   if id = 'Mixture' then exit(nz(s.mixture, 1));
   if id = 'ParkingBrake' then exit(b01(s.parkingBrake));
   if id = 'Brake' then
@@ -98,7 +107,9 @@ begin
   if id = 'FuelValve' then exit(nz(s.fuelValve, 0));
   if id = 'PropControl' then exit(nz(s.propControl, 1)); // (1 = full fine)
   if id = 'CowlFlaps' then exit(nz(s.cowlFlaps, 0));
-  if (id = 'Reverser') or (id = 'Mach') or (id = 'Speedbrake') then exit(0);
+  if id = 'Reverser' then exit(nz(s.reverser, 0));
+  if id = 'Speedbrake' then exit(nz(s.speedbrake, 0));
+  if id = 'Mach' then exit(0); // not animated here
   if id = 'Canopy' then exit(nz(s.canopy, 0));
   result := 0;
 end;

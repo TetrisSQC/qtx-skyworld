@@ -184,6 +184,8 @@ type
     class function Mach: TInput; static;
     class function Canopy: TInput; static;
     class function Speedbrake: TInput; static;
+    // the A350's EFIS range selector's detent (plane.ndRange, 0 ZOOM .. 7 640 NM)
+    class function NdRange: TInput; static;
   end;
 
   // curve: { kind: 'lin' } | { kind: 'smooth', a, b } | { kind: 'pulse', a, b, c, d }
@@ -1478,6 +1480,7 @@ class function Input.Reverser: TInput; begin result := mk('Reverser'); end;
 class function Input.Mach: TInput; begin result := mk('Mach'); end;
 class function Input.Canopy: TInput; begin result := mk('Canopy'); end;
 class function Input.Speedbrake: TInput; begin result := mk('Speedbrake'); end;
+class function Input.NdRange: TInput; begin result := mk('NdRange'); end;
 
 function inputEq(a, b: TInput): Boolean;
 begin

@@ -199,7 +199,8 @@ begin
     altV := JNum(staticHold);
     vs := 0;
   end else staticHold := JNull;
-  if fail.pitot then
+  // (an iced-over pitot tube, sw.icing, reads like a blocked one)
+  if fail.pitot or ((p.ice <> nil) and p.ice.pitotBlocked) then
   begin
     if IsNullish(pitotHold) then pitotHold := Arr([asi, altV]);
     var a0 := JNum(pitotHold[0]); var h0 := JNum(pitotHold[1]);

@@ -1,4 +1,4 @@
-unit sw.weather;
+﻿unit sw.weather;
 
 // 1:1 port of NativeJS/src/weather.js
 // Weather (port of src/weather.rs): the live state behind the weather panel,
@@ -26,7 +26,7 @@ unit sw.weather;
 interface
 
 uses
-  qtx.sysutils, sw.js, sw.math, sw.geo, sw.plane, sw.storm, sw.rain, sw.radar, sw.proxy;
+  qtx.sysutils, sw.js, sw.math, sw.geo, sw.plane, sw.storm, sw.rain, sw.radar, sw.proxy, sw.icing, sw.orographic;
 
 type
   TPreset = record
@@ -107,6 +107,11 @@ type
     _dt: Float;
     // optional (latRad, lonRad) -> ground height m (JS function or null)
     groundAt: Variant;
+    // the ground's shape along the wind (sw.orographic; it reads groundAt(lat, lon) -> height), and its effect now
+    oro: TOrography;
+    oroNow: TOro;
+    // the air's relative humidity 0..1 when known (else undefined: icing guesses from the cloud)
+    humidity: Variant;
     // listeners called after a change from outside the UI (JS functions)
     onChange: Variant;
 
@@ -149,6 +154,9 @@ type
     procedure advance(dt: Float; const cam, sunDir: TVec); overload;
     procedure strike(akind: String = 'ground'; km: Float = 3; bearing: Float = 0; inS: Float = 0.2);
     function convection: Float;
+    // How stable the air is, 0 (convective, or stirred by a strong wind) .. 1 (a calm clear night) (weather.rs stability).
+    function stability: Float; override;
+    function windSpeedNow: Float; override;
     function mixedTop: Float;
     function thermal(const pos: TVec; agl, t: Float): Float;
     function air(const pos: TVec; agl, t: Float; water: Boolean = false): TAir;
@@ -451,6 +459,9 @@ begin
   time := 0;
   _dt := 0;
   groundAt := JNull;
+  oro := TOrography.Create;
+  oroNow := nil;
+  humidity := Undefined;
   onChange := NewArr;
 end;
 
@@ -1084,6 +1095,16 @@ begin
   result := smoothstep(0.1, 0.65, sun) * (1 - 0.85 * smoothstep(0.6, 0.97, clouds));
 end;
 
+function TWeather.windSpeedNow: Float;
+begin
+  result := windSpeed;
+end;
+
+function TWeather.stability: Float;
+begin
+  result := (1 - convection) * (1 - 0.7 * smoothstep(6, 15, windSpeed));
+end;
+
 function TWeather.mixedTop: Float;
 begin
   var clear := 700 + 1400 * convection;
@@ -1169,12 +1190,27 @@ end;
 function TWeather.applyTo(plane: TPlane; agl, t: Float; water: Boolean = false): TAir;
 begin
   var a := air(plane.pos, agl, t, water);
+  // the ground's shape: ridge lift, lee waves, and the rotor under them
+  // (sw.orographic; groundAt(lat, lon) -> height, set by the caller)
+  if Truthy(groundAt) then
+  begin
+    var ga := groundAt;
+    oro.update(Self, plane.pos, t, function(lat, lon: Float): Variant
+      begin
+        result := CallFn(ga, lat, lon);
+      end);
+    oroNow := oro.at(Self, plane.pos, agl);
+    applyOro(a, oroNow);
+  end;
   plane.air := a;
   var up := normalize(plane.pos);
   plane.wind := add(add(&at(plane.pos, agl, t), scale(up, a.draft)), a.gust);
   rain := Min(Max(deckRain(plane.pos), a.rain), 1);
   var h := vlength(plane.pos) - R;
-  snowNow := snowShare(h, freezingLevel);
+  var fz := freezingLevel;
+  snowNow := snowShare(h, fz);
+  // the air as icing goes (sw.icing): in the cloud layer, in rain, and how cold
+  plane.iceEnv := iceEnv(h, fz, base, base + depth, clouds, rain, Coalesce(humidity, JNull));
   var kt := plane.ias * 1.94384;
   glass.step(_dt, rain * (1 - snowNow), kt);
   result := a;

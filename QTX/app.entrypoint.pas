@@ -36,6 +36,31 @@ uses
   sw.plane,
   sw.gauges,
   sw.rain,
+  sw.season,
+  sw.icing,
+  sw.gust,
+  sw.orographic,
+  sw.wake,
+  sw.turbines,
+  sw.replay,
+  sw.flightsave,
+  sw.aitraffic,
+  sw.checklist,
+  sw.ground,
+  sw.skyglow,
+  sw.render.bloom,
+  sw.render.rainbow,
+  sw.canopy.system,
+  sw.aircraft.heli_model,
+  sw.aircraft.heli_spec,
+  sw.aircraft.a350_model,
+  sw.aircraft.a350_deck,
+  sw.aircraft.a350_spec,
+  sw.checklist_ui,
+  sw.ground_ui,
+  sw.apbar_ui,
+  sw.flights_ui,
+  sw.selftest2,
   sw.storm,
   sw.weather,
   sw.autopilot,
@@ -127,6 +152,7 @@ begin
   else if role = 'terrain' then TerrainWorkerMain
   else if role = 'detail' then DetailWorkerMain
   else if role = 'synth' then SynthWorkletMain
+  else if role = 'skyglow' then SkyglowWorkerMain
   else ConsoleError('unknown worker role ' + role);
 end;
 
@@ -137,10 +163,18 @@ begin
     // to get the test exports in the browser instead
     var selfTest: Boolean;
     asm @selfTest = !!globalThis.__swSelfTest; end;
-    if selfTest then ExportForTests else AppMain;
+    if selfTest then
+    begin
+      ExportForTests;
+      ExportForTests2;
+    end
+    else AppMain;
   end
   else if WorkerRole <> '' then
     WorkerMain(WorkerRole)
   else
+  begin
     ExportForTests;
+    ExportForTests2;
+  end;
 end.

@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-title" content="SkyWorld" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  </head>
+</head>
 <body>
   <canvas id="gfx"></canvas>
 
@@ -69,7 +69,7 @@
           <button type="button" class="sw-card" data-go="missions"><span data-icon="route"></span><span class="t"><b>Missionen</b><small id="card-missions-sub">Herausforderungen meistern</small></span><span data-icon="chev"></span></button>
           <button type="button" class="sw-card" data-go="career"><span data-icon="bars"></span><span class="t"><b>Karriere</b><small id="career-sub">Deine Pilotenlaufbahn</small></span><span data-icon="chev"></span></button>
           <button type="button" class="sw-card" data-go="settings"><span data-icon="gear"></span><span class="t"><b>Einstellungen</b><small>Grafik, Audio, Steuerung</small></span><span data-icon="chev"></span></button>
-          <button type="button" class="sw-card" data-go="quit"><span data-icon="exit"></span><span class="t"><b>Beenden</b><small id="quit-sub">Auf Wiedersehen</small></span><span data-icon="chev"></span></button>
+          <button type="button" class="sw-card" data-go="quit" id="quit-card" hidden><span data-icon="exit"></span><span class="t"><b>Flug beenden</b><small id="quit-sub">Zurück zum Startbildschirm</small></span><span data-icon="chev"></span></button>
         </div>
 
         <!-- new scenery: the world map (worldmap.js), airport or free point, start options -->
@@ -77,7 +77,7 @@
           <div class="sw-pane-head">
             <button type="button" class="sw-back" data-go="home" aria-label="Zurück"><span data-icon="back"></span></button>
             <h2>Neue Szenerie</h2>
-            <label class="sw-search"><span data-icon="search"></span><input id="apt-q" autocomplete="off" spellcheck="false" placeholder="Flughafen suchen (ICAO, IATA, Name, Stadt)" value="" /></label>
+            <label class="sw-search"><span data-icon="search"></span><input id="apt-q" autocomplete="off" spellcheck="false" placeholder="Flughafen oder Ort suchen (ICAO, Stadt, Sehenswürdigkeit …)" value="" /></label>
           </div>
           <div class="sw-mapwrap">
             <div class="sw-map">
@@ -134,8 +134,13 @@
             <label class="row"><input type="checkbox" id="opt-roads" checked /> Straßen</label>
             <label class="row"><input type="checkbox" id="opt-cars" checked /> Verkehr</label>
             <label class="row"><input type="checkbox" id="opt-airfields" checked /> Flugplätze</label>
+            <label class="row" title="Echte Flugzeuge in der Nähe, von ADS-B-Empfängern (adsb.lol, ODbL)"><input type="checkbox" id="opt-live" checked /> Echter Flugverkehr</label>
+            <label class="row"><input type="checkbox" id="opt-buildings" checked /> Gebäude</label>
+            <label class="row"><input type="checkbox" id="opt-trees" checked /> Bäume</label>
+            <label class="row"><input type="checkbox" id="opt-clouds" checked /> Wolken</label>
+            <label class="row"><input type="checkbox" id="opt-sound" checked /> Ton</label>
           </div>
-          <p class="sub">Gebäude, Bäume, Wolken und Ton schaltest du rechts unter „Wetter &amp; Zeit“.</p>
+          <label>Lautstärke <input type="range" id="opt-volume" min="0" max="1" step="0.05" value="0.8" /></label>
           <label>Grafikqualität
             <select id="opt-quality">
               <option value="high">Hoch</option>
@@ -159,6 +164,23 @@
             </select>
           </label>
           <p class="sub" id="msaa-note" hidden>Wird nach dem Neuladen aktiv. <button type="button" class="sw-btn ghost" id="msaa-reload">Jetzt neu laden</button></p>
+          <label class="row" title="Tropfen auf der Cockpitscheibe: sie laufen mit Fahrtwind und Schwerkraft, fließen zusammen und brechen das Bild"><input type="checkbox" id="opt-canopy" checked /> Regen auf der Scheibe</label>
+          <label>Scheibe: Qualität
+            <select id="opt-canopy-q">
+              <option value="high">Hoch (Lichtbrechung, Unschärfe)</option>
+              <option value="medium">Mittel (Lichtbrechung)</option>
+              <option value="low">Niedrig (am schnellsten)</option>
+            </select>
+          </label>
+          <label>Scheibe: Regen
+            <select id="opt-canopy-mode">
+              <option value="auto">Automatisch (vom Wetter)</option>
+              <option value="manual">Von Hand</option>
+            </select>
+          </label>
+          <label><span id="opt-canopy-amt-l">Stärke</span>
+            <input type="range" id="opt-canopy-amt" min="0" max="1" step="0.05" value="0.5" />
+          </label>
           <label class="row"><input type="checkbox" id="opt-perf" /> Leistungsanzeige (auch F9)</label>
           <button type="button" class="sw-btn ghost" id="bench">Leistungstest (ca. 20 s)</button>
           </div>
@@ -358,55 +380,42 @@
           <div class="sw-pane-body cr-body" id="cr-body"></div>
         </div>
         <div class="sw-pane" data-pane="quit" hidden>
-          <div class="sw-pane-head"><button type="button" class="sw-back" data-go="home" aria-label="Zurück"><span data-icon="back"></span></button><h2>Beenden</h2></div>
-          <p id="quit-text">Simulator anhalten?</p>
-          <button type="button" class="sw-btn danger" id="quit-yes">Beenden</button>
+          <div class="sw-pane-head"><button type="button" class="sw-back" data-go="home" aria-label="Zurück"><span data-icon="back"></span></button><h2>Flug beenden</h2></div>
+          <p id="quit-text">Den Flug beenden und zum Startbildschirm zurückkehren?</p>
+          <button type="button" class="sw-btn danger" id="quit-yes">Flug beenden</button>
           <button type="button" class="sw-btn ghost" data-go="home">Abbrechen</button>
         </div>
       </section>
 
       <aside class="sw-right">
-        <div class="sw-box-head"><span data-icon="sun"></span><h2>Wetter &amp; Zeit</h2><button type="button" class="sw-fold" id="wx-fold" aria-label="Einklappen"><span data-icon="up"></span></button></div>
+        <div class="sw-box-head"><span data-icon="sun"></span><h2>Wetter &amp; Zeit</h2></div>
         <div class="sw-box-body" id="wx-body">
           <div class="sw-sect sw-time">
             <div class="sw-row"><span data-icon="clock"></span><span>Uhrzeit:</span><button type="button" id="tod-now" class="sw-now" title="Echte Uhrzeit und Datum am Ort (Sonnenzeit), läuft im Flug mit">Jetzt</button><input id="tod-val" type="time" step="900" /></div>
             <input type="range" id="tod" min="0" max="24" step="0.25" value="11" />
           </div>
           <div class="sw-sect">
-            <div class="sw-row"><span data-icon="sunsmall"></span><span>Darstellung:</span></div>
-            <div class="opts tight">
-              <label class="row"><input type="checkbox" id="opt-buildings" checked /> Gebäude</label>
-              <label class="row"><input type="checkbox" id="opt-trees" checked /> Bäume</label>
-              <label class="row"><input type="checkbox" id="opt-clouds" checked /> Wolken</label>
-              <label class="row"><input type="checkbox" id="opt-sound" checked /> Ton</label>
-            </div>
-          </div>
-          <div class="sw-sect">
-            <div class="sw-row"><span>Lautstärke:</span></div>
-            <div class="sw-row"><span data-icon="volume"></span><input type="range" id="opt-volume" min="0" max="1" step="0.05" value="0.8" /></div>
-          </div>
-          <div class="sw-sect">
             <div class="sw-row"><span data-icon="cloudrain"></span><span>Wetter:</span></div>
             <select id="wx-preset"></select>
             <div id="wx-preview"><canvas id="wx-canvas" width="308" height="116"></canvas><img id="wx-img" alt="" hidden /></div>
           </div>
-          <button id="start" class="sw-start" disabled><span data-icon="play"></span>Starten</button>
-          <button id="install" class="sw-install" hidden><span data-icon="download"></span>Als App installieren</button>
-          <p id="err" class="err"></p>
         </div>
+        <button id="start" class="sw-start" disabled><span data-icon="play"></span>Starten</button>
+        <button id="install" class="sw-install" hidden><span data-icon="download"></span>Als App installieren</button>
+        <p id="err" class="err"></p>
       </aside>
     </main>
 
     <footer class="sw-bottom">
       <div class="sw-scene">
         <canvas id="scene-thumb" width="172" height="88"></canvas>
-        <div><small>Aktuelle Szenerie</small><b id="scene-name">–</b><span><span data-icon="pin"></span><span id="scene-place">–</span></span></div>
+        <div><small>Aktuelle Szenerie</small><b id="scene-name" class="sk" style="--sk: 12em"></b><span><span data-icon="pin"></span><span id="scene-place" class="sk" style="--sk: 15em"></span></span></div>
       </div>
-      <div class="sw-stat"><canvas id="stat-wx" width="56" height="44"></canvas><div><b id="stat-temp">–</b><small id="stat-sky">–</small></div></div>
-      <div class="sw-stat"><span data-icon="mountain" class="big"></span><div><b id="stat-alt">–</b><small>Flughöhe (empfohlen)</small></div></div>
+      <div class="sw-stat"><canvas id="stat-wx" width="56" height="44"></canvas><div><b id="stat-temp" class="sk" style="--sk: 3.5em"></b><small id="stat-sky" class="sk" style="--sk: 4.5em"></small></div></div>
+      <div class="sw-stat"><span data-icon="mountain" class="big"></span><div><b id="stat-alt" class="sk" style="--sk: 5em"></b><small>Flughöhe (empfohlen)</small></div></div>
       <div class="sw-sys">
-        <span><span data-icon="signal"></span><span id="stat-fps">– FPS</span></span>
-        <span><span data-icon="monitor"></span><span id="stat-res">–</span></span>
+        <span><span data-icon="signal"></span><span id="stat-fps" class="sk" style="--sk: 3.5em"></span></span>
+        <span><span data-icon="monitor"></span><span id="stat-res" class="sk" style="--sk: 5em"></span></span>
         <button type="button" id="fullscreen" aria-label="Vollbild"><span data-icon="full"></span></button>
       </div>
     </footer>

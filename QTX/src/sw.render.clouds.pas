@@ -1,4 +1,4 @@
-unit sw.render.clouds;
+﻿unit sw.render.clouds;
 
 // 1:1 port of NativeJS/src/render/clouds.js
 // Volumetric cloud layer for the web renderer (port of the Rust cloud pass,
@@ -19,7 +19,8 @@ unit sw.render.clouds;
 interface
 
 uses
-  qtx.sysutils, sw.js, sw.math, sw.geo, sw.webgpu, sw.render.renderer, sw.render.clouds_wgsl, sw.storm, sw.weather;
+  qtx.sysutils, sw.js, sw.math, sw.geo, sw.webgpu, sw.render.renderer, sw.render.clouds_wgsl, sw.storm, sw.weather,
+  sw.render.rainbow, sw.skyglow;
 
 type
   TCloudLayer = class(TRenderLayer)
@@ -44,6 +45,12 @@ type
     _t: Float;
     flashData: Variant;
     ubuf, &repeat, clampS, ambTex, smTex, cur, cdist, hist: Variant;
+    // the raindrops' phase function (sw.render.rainbow) and the towns' light rising off the ground (sw.skyglow; setGlow)
+    bowTex, glowTex: Variant;
+    // the glow map's centre (planet frame, on the sea-level sphere), or null
+    glow: Variant;
+    // the ground's height under the camera (m), set by the caller for the glow
+    glowGround: Float;
     lAmb, lShadow, lMarch, lTemporal, lComposite, baseEntries: Variant;
     pAmb, pShadow, pMarch, pTemporal, pComposite: Variant;
     gAmb, gShadow, gMarch, gTemporal, gComposite, groupsFor: Variant;
@@ -56,6 +63,10 @@ type
     procedure destroyGpu;
     procedure resize(w, h: Integer); override;
     procedure _groups(dist: Variant);
+    // A new city-light map (sw.skyglow glowTexels, N x N RGBA16F as Uint16) centred on c (planet frame, sea level), or null.
+    procedure setGlow(px, c: Variant);
+    // How far the town lights are on (frame.rs): from dusk, smoothly.
+    function _glowOn(f: Variant): Float;
     procedure prepare(f: Variant); override;
     // The storm cells (weather.cells, sw.storm), their bounds and the lit flashes into the uniforms.
     procedure _storms(uu, f: Variant; const cam: TVec; base: Float);
@@ -72,7 +83,11 @@ const
   // (2 x MAX_STORMS vec4), bounds (MAX_STORMS vec4), flash (2 x MAX_FLASHES vec4)
   U_BASE = 52;
 
-function U_FLOATS: Integer; begin result := U_BASE + 8 + 4 * (2 * MAX_STORMS + MAX_STORMS + 2 * MAX_FLASHES); end;
+// ... then the rain deck (4 vec4, weather deckGlobals)
+function U_NIMBO: Integer; begin result := U_BASE + 8 + 4 * (2 * MAX_STORMS + MAX_STORMS + 2 * MAX_FLASHES); end;
+// ... then the city light (3 vec4, sw.skyglow)
+function U_GLOW: Integer; begin result := U_NIMBO + 16; end;
+function U_FLOATS: Integer; begin result := U_GLOW + 12; end;
 
 // sw.geo R (inside TCloudLayer the field r hides it)
 function EARTH_R: Float; begin result := R; end;
@@ -128,6 +143,13 @@ begin
   // ---- small targets
   ambTex := d.createTexture(O(['size', Arr([1, 1]), 'format', 'rgba16float', 'usage', TU_RENDER_ATTACHMENT or TU_TEXTURE_BINDING]));
   smTex := d.createTexture(O(['size', Arr([SM_RES, SM_RES]), 'format', 'rgba16float', 'usage', TU_RENDER_ATTACHMENT or TU_TEXTURE_BINDING]));
+  // the raindrops' phase function (sw.render.rainbow), read with textureLoad
+  bowTex := d.createTexture(O(['size', Arr([LUT_W, 2]), 'format', 'rgba32float', 'usage', TU_TEXTURE_BINDING or TU_COPY_DST]));
+  d.queue.writeTexture(O(['texture', bowTex]), rainbowLUT, O(['bytesPerRow', LUT_W * 16]), Arr([LUT_W, 2]));
+  // the towns' light rising off the ground (sw.skyglow; setGlow)
+  glowTex := d.createTexture(O(['size', Arr([GLOW_N, GLOW_N]), 'format', 'rgba16float', 'usage', TU_TEXTURE_BINDING or TU_COPY_DST, 'label', 'city light']));
+  glow := JNull;
+  glowGround := 0;
 
   // ---- layouts
   var F := SS_FRAGMENT;
@@ -143,7 +165,7 @@ begin
   var mk := lambda (entries: Variant): Variant => d.createBindGroupLayout(O(['entries', base.concat(entries)]));
   lAmb := mk(NewArr);
   lShadow := mk(NewArr);
-  lMarch := mk(Arr([tex(3), tex(4)]));
+  lMarch := mk(Arr([tex(3), tex(4), tex(5), tex(6, 'float'), smp(7)]));
   lTemporal := mk(Arr([tex(3), tex(4), tex(5, 'float'), smp(6)]));
   lComposite := mk(Arr([tex(3), tex(4), tex(5), tex(6, 'float'), smp(7)]));
   baseEntries := Arr([
@@ -177,7 +199,7 @@ end;
 
 procedure TCloudLayer.destroyGpu;
 begin
-  var ts := Arr([ambTex, smTex, cur, cdist]);
+  var ts := Arr([ambTex, smTex, bowTex, glowTex, cur, cdist]);
   if Truthy(hist) then ts := ts.concat(hist);
   for var i := 0 to ArrLen(ts) - 1 do
     if Truthy(ts[i]) then ts[i].destroy();
@@ -211,7 +233,8 @@ begin
   var d := r.device;
   var be := baseEntries;
   var dv := dist.createView();
-  gMarch := d.createBindGroup(O(['layout', lMarch, 'entries', be.concat(Arr([O(['binding', 3, 'resource', dv]), O(['binding', 4, 'resource', ambTex.createView()])]))]));
+  gMarch := d.createBindGroup(O(['layout', lMarch, 'entries', be.concat(Arr([O(['binding', 3, 'resource', dv]), O(['binding', 4, 'resource', ambTex.createView()]),
+    O(['binding', 5, 'resource', bowTex.createView()]), O(['binding', 6, 'resource', glowTex.createView()]), O(['binding', 7, 'resource', clampS])]))]));
   gTemporal := NewArr;
   for var i := 0 to 1 do
     gTemporal.push(d.createBindGroup(O([
@@ -227,12 +250,34 @@ begin
   groupsFor := dist;
 end;
 
+procedure TCloudLayer.setGlow(px, c: Variant);
+begin
+  if not Truthy(px) then
+  begin
+    glow := JNull;
+    exit;
+  end;
+  r.device.queue.writeTexture(O(['texture', glowTex]), px, O(['bytesPerRow', GLOW_N * 8]), Arr([GLOW_N, GLOW_N]));
+  glow := c;
+end;
+
+function TCloudLayer._glowOn(f: Variant): Float;
+begin
+  if not Truthy(glow) then exit(0);
+  var up := normalize(TVec(f.cam));
+  var x := 1 - Min(Max((dot(up, TVec(f.sun)) + 0.2) / 0.25, 0), 1);
+  result := x * x * (3 - 2 * x);
+end;
+
 procedure TCloudLayer.prepare(f: Variant);
 begin
   var w := weather;
   var d := r.device;
   var base := w.base; var top := w.base + w.depth;
-  active := enabled and ((w.clouds > 0.001) or (w.alto > 0.001));
+  var glowOn: Float := 0;
+  if enabled then glowOn := _glowOn(f);
+  // (at night the pass also draws the haze lit by the towns, clouds or not)
+  active := enabled and ((w.clouds > 0.001) or (w.alto > 0.001) or (glowOn > 0));
   // Globals.wx (COMMON): haze, cover, base, top
   if JNum(r.globals.size) >= WX_OFFSET + 16 then
   begin
@@ -304,6 +349,17 @@ begin
   uu.set(Arr([ay[0], ay[1], ay[2], shOn]), 44);
   uu.set(Arr([size[0], size[1], r.size[0], r.size[1]]), 48);
   _storms(uu, f, cam, base);
+  uu.set(w.deckGlobals, U_NIMBO);
+  if glowOn > 0 then
+  begin
+    var g := TVec(glow);
+    var gen := enu(g);
+    var ge := gen[0]; var gn := gen[1];
+    uu.set(Arr([g[0] - cam[0], g[1] - cam[1], g[2] - cam[2], GLOW_N * GLOW_CELL * 0.5]), U_GLOW);
+    uu.set(Arr([ge[0], ge[1], ge[2], glowGround]), U_GLOW + 4);
+    uu.set(Arr([gn[0], gn[1], gn[2], glowOn]), U_GLOW + 8);
+  end
+  else uu.fill(0, U_GLOW, U_GLOW + 12);
   d.queue.writeBuffer(ubuf, 0, uu);
   var vp: TVec := [];
   for var i := 0 to ArrLen(f.viewProj) - 1 do vp.Add(JNum(f.viewProj[i]));
@@ -346,7 +402,10 @@ begin
   end;
   var shd: Float := 0;
   if cells.Length > 0 then shd := shade(w, cam);
-  uu.set(Arr([shd, top, nf, 0]), o + 4);
+  // (w: the freezing level, for the rainbows: snow makes none)
+  var fz := w.freezingLevel;
+  if not IsFiniteJS(fz) then fz := 1e6;
+  uu.set(Arr([shd, top, nf, fz]), o + 4);
   if nf > 0 then uu.set(fl.subarray(0, 8 * nf), o + 8 + 12 * MAX_STORMS);
 end;
 

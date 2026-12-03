@@ -1,4 +1,4 @@
-unit sw.aircraft.fa18_model;
+﻿unit sw.aircraft.fa18_model;
 
 // 1:1 port of NativeJS/src/aircraft/fa18_model.js
 // Port of the McDonnell Douglas F/A-18C Hornet's model: src/aircraft/fa18/mod.rs
@@ -191,7 +191,8 @@ begin
   asm @magic = String.fromCharCode((@u8)[0], (@u8)[1], (@u8)[2], (@u8)[3]); end;
   at := 4;
   if magic <> 'FFAC' then JSThrow(what + ' model: not a model file');
-  if u32 <> 1 then JSThrow(what + ' model: unknown version');
+  var version := u32;
+  if (version <> 1) and (version <> 2) then JSThrow(what + ' model: unknown version ' + IntToStr(version));
   var n := u32;
   var out := NewMap;
   var tdec: Variant;
@@ -212,8 +213,16 @@ begin
       mesh.pos.Add(f32); mesh.pos.Add(f32); mesh.pos.Add(f32);
       mesh.nrm.Add(f32); mesh.nrm.Add(f32); mesh.nrm.Add(f32);
       mesh.col.Add(f32); mesh.col.Add(f32); mesh.col.Add(f32); mesh.col.Add(1.0);
-      mesh.uv.Add(0); mesh.uv.Add(0);
-      mesh.mat.Add(f32); mesh.mat.Add(f32); mesh.mat.Add(f32); mesh.mat.Add(f32);
+      var m0 := f32; var m1 := f32; var m2 := f32; var m3 := f32;
+      if version = 2 then
+      begin
+        mesh.uv.Add(f32); mesh.uv.Add(f32);
+      end
+      else
+      begin
+        mesh.uv.Add(0); mesh.uv.Add(0);
+      end;
+      mesh.mat.Add(m0); mesh.mat.Add(m1); mesh.mat.Add(m2); mesh.mat.Add(m3);
     end;
     var ni := u32;
     for var i := 0 to ni - 1 do mesh.idx.Add(u32);

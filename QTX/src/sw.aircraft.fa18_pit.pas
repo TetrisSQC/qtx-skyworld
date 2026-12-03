@@ -1,4 +1,4 @@
-unit sw.aircraft.fa18_pit;
+﻿unit sw.aircraft.fa18_pit;
 
 // 1:1 port of NativeJS/src/aircraft/fa18_pit.js
 // Port of the F/A-18C's front cockpit: src/aircraft/fa18/pit.rs. Laid out
@@ -1226,6 +1226,28 @@ begin
   var pivot := wf.atH(0, -0.025, 0.008);
   var piece := b.add('canopy switch', G_ENGINE, canopyM, sw.airframe.Anim.hinge(TDrive.Make(Input.Canopy, 0.74)), pivot, wf.ax, -1);
   b.pieces[piece].hotspot := hot(madd(scale(wf.n, 0.0145), wf.ay, 0.0055), 0.012, 'canopy', JNull, JNull);
+  // the battery switch on the right console's electrical panel (forward is on),
+  // and the engine crank switch on the left console's apu panel (forward cranks)
+  var deck := TFace.Make([0.0, CON_Y, 0.0], XV, NEG_Z);
+  for var k := 0 to 1 do
+  begin
+    var u: Float := 0.268; var v: Float := 5.29; var name := 'battery switch';
+    var drv := TDrive.Make(Input.Master, -0.74).offset(0.74);
+    var hClick: Variant := 'master'; var hHold: Variant := JNull;
+    if k = 1 then
+    begin
+      u := -0.268; v := 4.39; name := 'engine crank switch';
+      drv := TDrive.Make(Input.Ignition, -0.49).offset(0.74);
+      hClick := JNull; hHold := 'starter';
+    end;
+    var sf := deck.sub(u, v, 0.0052);
+    var swm := TMesh.Create;
+    m.rbox(BLK, sf.atH(0, 0, -0.001), [0.012, 0.012, 0.002], 0.002, sf.rot);
+    toggle(swm, sf, 0, 0, true);
+    var pv := sf.atH(0, 0, 0);
+    var pc := b.add(name, G_ENGINE, swm, sw.airframe.Anim.hinge(drv), pv, sf.ax, -1);
+    b.pieces[pc].hotspot := hot(madd(scale(sf.n, 0.0145), sf.ay, 0.0055), 0.012, hClick, hHold, JNull);
+  end;
   // On the left wall forward: the yellow and black striped handle by the hood.
   var lz := -5.13;
   var lx := -(wallX(lz, 0.6) - 0.012);
@@ -1426,6 +1448,13 @@ begin
   gh.lathe(RED_LENS, madd(wheelC, w.ax, -0.013), w.ax, [V2(0.0, 0.0), V2(0.009, 0.0), V2(0.009, 0.026), V2(0.0, 0.026)], 14, false);
   var gp := b.add('gear handle', G_ENGINE, gh, sw.airframe.Anim.slide(TDrive.Make(Input.GearHandle, -0.028), w.ay), w.o, XV, -1);
   b.pieces[gp].hotspot := hot(sw.math.sub(wheelC, w.o), 0.021, 'gear', JNull, JNull);
+  // the emergency and parking brake handle beside it, lower and inboard: a T handle pulled out to set
+  var pk := wing.sub(0.024, -0.024, 0.006);
+  var ph := TMesh.Create;
+  ph.tube(STEEL, [pk.atH(0, 0, -0.004), pk.atH(0, 0, 0.022)], lambda (t: Float): Float => 0.004, 10, false);
+  ph.tube(mt(mat.PLASTIC, 0.08, 0.08, 0.085), [pk.atH(-0.022, 0, 0.026), pk.atH(0.022, 0, 0.026)], lambda (t: Float): Float => 0.0055, 10, true);
+  var pbp := b.add('parking brake handle', G_ENGINE, ph, sw.airframe.Anim.slide(TDrive.Make(Input.ParkingBrake, 0.03), pk.n), pk.o, XV, -1);
+  b.pieces[pbp].hotspot := hot(scale(pk.n, 0.026), 0.016, 'parking_brake', JNull, JNull);
 
   // Rudder pedals, hinged at the top of their arms under the panel.
   for var s in [-1.0, 1.0] do

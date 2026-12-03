@@ -91,7 +91,90 @@ begin
     'T/R', 'RCV', 'X', 'Y', '71X', 'M', 'RPM', 'TEMP',
     'NOZ', 'OIL', 'BINGO', 'T', 'I', 'G', 'N', 'E',
     'S', 'W', 'DIST', 'RNG', '40', 'DISPLAY SELECT', 'G/S INHB', 'INBD CRT',
-    'LWR CRT', 'GEAR OVRD', 'FLAP OVRD'
+    'LWR CRT', 'GEAR OVRD', 'FLAP OVRD', 'TEB', 'OXY', 'UHF', 'TACAN', 'LIGHTS',
+    'DEF', 'SAS', 'AUTOPILOT', 'SPIKE', 'FWD BYPASS', 'AFT BYPASS', 'L UNSTART', 'R UNSTART',
+    'CIT', 'FUEL LOW', 'CG', 'PITOT HEAT', 'OIL PRESS', 'SENSOR', 'VIEWSIGHT', 'RADAR',
+    'MAP PROJ', 'ALT AUTO', 'FIXED PROP', 'MIXTURE', 'THROTTLE', 'IGNITION', 'BOOST', '10',
+    '20', '39', 'A/T', 'ACRT', 'AFT CABIN', 'AIL', 'ALTITUDE', 'ALTN GEAR',
+    'ANTI-ICE HTR', 'AP', 'APPR', 'APU CONTROL', 'BATT', 'BC', 'BLEED AIR', 'BRAKE PRESS',
+    'CABIN', 'CABIN ALT FT', 'CABIN PRESS CTL', 'CAS', 'CHART', 'CHECK LDG GEAR', 'CKLST', 'COCKPIT',
+    'COCKPIT LIGHTS', 'CONT IGN', 'CRS 1', 'CRS 2', 'DIR', 'DN LOCK REL', 'DSPL BRT', 'ELEC POWER CTL',
+    'EMER', 'EMERGENCY POWER', 'ENGINE START', 'EXT', 'EXTERIOR LIGHTS', 'FIRE DETECTION', 'FIRE EXT', 'FLCH',
+    'FLT CTRL RESET', 'FMS', 'FPLN', 'FUEL RETURN', 'FUEL SYSTEM', 'GND SPLR ORIDE', 'GULFSTREAM', 'HEADING',
+    'HONEYWELL', 'HORN SILENCE', 'HYDRAULIC', 'INFO', 'INTERTANK', 'IRS 1', 'IRS 2', 'IRS 3',
+    'IRS MODE SELECT', 'L ALT', 'L COWL', 'L ENG', 'L LDG', 'L MAIN', 'L VOLTS', 'L WING',
+    'LDG GEAR DUMP', 'LIGHTING', 'LOW BANK', 'MAIN BATTERIES', 'MAIN EMER BATT', 'MASTERS', 'MFD DSPL SWITCH', 'QX-GLF',
+    'NEXT', 'OXYGEN', 'PARK EMER BRAKE', 'PASS WARN', 'PEDAL STEERING', 'PERF', 'PFD', 'PITCH',
+    'PLAN', 'PREV', 'PULL TO DEPLOY', 'PUSH STD', 'R ALT', 'R COWL', 'R ENG', 'R LDG',
+    'R MAIN', 'R VOLTS', 'R WING', 'RAAS INHB', 'RADIO', 'RAM AIR TURBINE', 'RAT', 'RECOG',
+    'REMOTE FUELING', 'RET', 'RUD', 'SEAT BELT', 'SELCAL ABCD', 'SMC 1', 'SMC 2', 'SOUND OFF',
+    'SPEED', 'STANDBY', 'START', 'STOP', 'SYN', 'SYNC', 'SYSTEM TEST', 'TAIL',
+    'TEMP CONTROL', 'TRAF', 'VIDEO', 'VS', 'VS/FPA', 'VSD', 'WSHLD HEAT', 'WX',
+    'XFLOW', 'YD', 'ROLL', 'PTCH', 'ASEL', 'AP1', 'VOR1', 'LOC1',
+    'ITT', 'OIL TEMP', 'HYD PRESS', 'FUEL QTY', 'TOTAL', 'LB', 'AIRCRAFT CONFIG', 'GEAR NOT DOWN',
+    'L-R', 'OIL PRESS LOW', 'GEN OFF', 'FUEL LEVEL LOW', 'SPEEDBRAKE EXT', 'MAIN BATT DISCH', 'PARKING BRAKE', 'REV DEPLOYED',
+    'PITCH TRIM', 'ROLL TRIM', 'RUDDER TRIM', 'NU', 'ND', 'SPD BRK', 'FLIGHT CONTROLS', 'FCC 1',
+    'FCC 2', 'NAV 1', 'PROGRESS', 'ACTIVE FLT PLAN', 'SVS', 'FL', '---', 'A',
+    'B', 'C', 'D', 'F', 'H', 'J', 'K', 'O',
+    'P', 'Q', 'U', 'V', 'Z', 'SP', '/', '.',
+    '+/-', 'NO SMOKE', 'OVHD PNL', 'PED PNL', 'MASTER CONTROL', 'CB PANELS', 'OVHD FLOOD', 'ANTI ICE HTR',
+    'WINDSHIELD HEAT', 'EVS WSHLD HT', 'CABIN WDO HT', 'PROBE 1', 'PROBE 2', 'PROBE 3', 'PROBE 4', 'LF/RS',
+    'RF/LS', 'CRANK', 'CONTROL', 'PTU', 'OFF/ARM', 'AUX PUMP', 'VOLTS/AMPS', 'ELECTRICAL',
+    'POWER CONTROL', 'L BUS TIE', 'R BUS TIE', 'APU GEN', 'L GEN', 'GND SVC BUS', 'R GEN', 'FLT CTRL',
+    'BATTERIES', 'EBHA', 'UPS', 'GEN', 'ANTI ICE', 'L TANK', 'R TANK', 'INTER TANK',
+    'X FLOW', 'OFF/AUTO', 'SHUTOFF', 'CABIN/GALLEY', '60 HZ', 'CABIN PRESSURE', 'MAN', 'FLIGHT',
+    'DFRN PRESS', 'RC', 'FPM X 1000', 'FWD CABIN', 'COLD', 'HOT', 'ISOLATION', 'L PACK',
+    'RAM AIR', 'R PACK', 'AUTO TEMP', 'SELECT', 'TEMP DISPLAY', 'ICE DET', 'SMOKE DET', 'ANN LIGHTS',
+    'DOOR OPEN', 'DOOR SAFETY', 'FDR/CMC EVENT', 'VALVES', 'FIRE TEST', 'LOOP A', 'LOOP B', 'FAULT TEST',
+    'MFD DISPLAY', 'SWITCHING', 'PILOT', 'COPILOT', 'DISPLAY SYSTEM', 'ICE', 'PULSE', 'WING TIP',
+    'WHL WELL', 'CLOCK 1', 'MAGNETOMETER 1', 'AHRS 1', 'MAU 3B PRI', 'MAU 3A PRI', 'MAU 2B SEC', 'MAU 2A SEC',
+    'MAU 1B SEC', 'MAU 1A PRI', 'HUD FAN/VIDEO', 'AMP', 'HUD PWR 1', 'DU 1', 'DU 2', 'DU 4 SEC',
+    'ADS STBY CH 3B', 'ADS STBY CH 4B', 'ADS 3 CH 3A', 'ADS 3 CH 4A', 'MCDU 1', 'CMC SHUTDOWN', 'PWR', 'FLT GUID PNL 1',
+    'MAU 1 TONE GEN', 'L MAIN PUMP', 'L FADEC CH A', 'R FADEC CH A', 'DOOR CTRL/WARN', 'AP PITCH SERVO', 'AP ROLL SERVO 1', 'L/R IGN 1',
+    'L/R START A', 'L HPSOV', 'FIRE EXT SHOT 1', 'LDG GEAR CTRL 1', 'INBD BRAKE CTRL', 'APU DOOR', 'APU CTRL 1', 'APU PWR 1',
+    'APU FIRE EXT', 'L GCU PWR', 'ATC 1', 'NAV RCVR 1', 'VHF COMM 1', 'L SSPC CH 1', 'R SSPC CH 1', 'TRU CTRL 1',
+    'CLOCK 2', 'MAGNETOMETER 2', 'AHRS 2', 'MAU 3B SEC', 'MAU 3A SEC', 'MAU 2B PRI', 'MAU 2A PRI', 'MAU 1B PRI',
+    'MAU 1A SEC', 'HUD PWR 2', 'DU 4 PRI', 'DU 3', 'ADS 2 CH 2B', 'ADS 2 CH 1B', 'ADS 1 CH 2A', 'ADS 1 CH 1A',
+    'MCDU 3', 'FLT GUID PNL 2', 'MAU 2 TONE GEN', 'R MAIN PUMP', 'L FADEC CH B', 'R FADEC CH B', 'AP ROLL SERVO 2', 'L/R IGN 2',
+    'L/R START B', 'R HPSOV', 'THROT QUAD', 'FIRE EXT SHOT 2', 'LDG GEAR IND', 'LDG GEAR CTRL 2', 'OUTBD BRAKE', 'CTRL',
+    'APU CTRL 2', 'APU PWR 2', 'R GCU PWR', 'ATC 2', 'NAV RCVR 2', 'VHF COMM 2', 'L SSPC CH 2', 'R SSPC CH 2',
+    'BATT BUS CONT', 'TRU CTRL 2', 'COPILOT ACP', 'OBSERVER ACP', 'FLT INSTRUMENTS', 'FLT CTRL/LDG', 'ENG SYS/FUEL', 'COM/NAV',
+    '1/2', '100', '1000', '160', '2 LIFE VESTS', '320', '640', '80',
+    'A/BRK', 'A/THR', 'A350', 'AC ESS FEED', 'ADIRS', 'AGENT', 'AIR', 'AIR DATA',
+    'ALL', 'ANN LT', 'ANTI SKID', 'AP2', 'APU BLEED', 'ARC', 'ATC MSG', 'AVAIL',
+    'AVNCS', 'BAT 1', 'BAT 2', 'BAT EMER 1', 'BAT EMER 2', 'BOTH 1', 'BOTH 2', 'BRAKE',
+    'BRAKING', 'BRK FAN', 'BULK', 'C/B', 'CAB', 'CABIN ALT MODE', 'CABIN ALT TRGT', 'CABIN PRESS',
+    'CALLS', 'CAPT OIS', 'CARGO AIR COND', 'CARGO SMOKE', 'CAUT', 'CHECK', 'CHRONO', 'CKPT',
+    'CKPT DOOR', 'CKPT EQPT POWER', 'CKPT LT', 'CL', 'COMMERCIAL', 'COND', 'CONSOLE LT', 'CREW SUPPLY',
+    'CSTR', 'CTR TK L', 'CTR TK R', 'CVR', 'CVR TEST', 'DC ESS FEED', 'DISPLAY CYCLE', 'DITCHING',
+    'DOOR', 'EFB', 'ELEC AC', 'ELEC DC', 'ELEC PUMPS', 'EMER DES', 'EMER EXIT LT', 'ENG 1',
+    'ENG 1   ENG 2', 'ENG 1 BLEED', 'ENG 1 X FEED', 'ENG 2', 'ENG 2 BLEED', 'ENG 2 X FEED', 'ERASE', 'ESCAPE ROPE',
+    'EXT 1', 'EXT 2', 'F/CTL', 'F/O OIS', 'FD', 'FD2', 'FLOW', 'FLX MCT',
+    'FOOT VENT', 'FULL TO ADJUST', 'GALLEY', 'GEN 1', 'GEN 2', 'GREEN', 'HDG V/S', 'HF1',
+    'HF2', 'HORN SHUT OFF', 'HOT AIR', 'IFE', 'IGN START', 'INT LT', 'IR 1', 'IR 2',
+    'IR 3', 'JETTISON', 'L TK MAIN', 'L TK STBY', 'L/G', 'L/G GRVTY EXTN', 'LAND', 'LAT VENT',
+    'LAVATORY', 'LIMIT SPD', 'LOUDSPEAKER', 'LS', 'MAILBOX', 'MAINTENANCE', 'MAP LT', 'MASTER SW',
+    'MECH', 'METRIC', 'MFD', 'MORE', 'NDB', 'NO MOBILE', 'NOSE DN', 'NOSE UP',
+    'OIS', 'ON CENTER', 'OVHD INTEG LT', 'PACK 1', 'PACK 2', 'PARK BRK', 'PAX SYS', 'PEDALS',
+    'PEDALS LT', 'PRESS', 'PRIM 1', 'PRIM 2', 'PRIM 3', 'PRIORITY', 'PTT', 'PULL QNH',
+    'R TK MAIN', 'R TK STBY', 'RAIN RPLNT', 'RCDR', 'RCDR GND CTL', 'RUD TRIM', 'RWY COND', 'RWY TURN OFF',
+    'SEC 1', 'SEC 2', 'SEC 3', 'SIDESTICK', 'SIGNS', 'SPD MACH', 'STS', 'SUPPLY',
+    'SURV', 'T.O CONFIG', 'TCAS', 'TEL', 'TOGA', 'TRK FPA', 'TRUE MAG', 'VHF1',
+    'VHF2', 'VHF3', 'VIEW OPPOSITE', 'VOR 1', 'VOR 2', 'VORD', 'VV', 'WARN',
+    'WHEEL', 'X BLEED', 'XFR', 'XWB', 'YELLOW', 'ZOOM', '121.500', '121.700',
+    'TURN', '1FD2', 'ACTIVE', 'AIRPORT INFO', 'ALT*', 'CLEAR INFO', 'ENG 1+2 FAIL', 'FMS 1',
+    'FMS 2', 'FOB', 'FUEL LO LEVEL', 'G/S', 'IAS', 'KG', 'LDG LT', 'POSITION',
+    'POS MONITOR', 'QNH', 'RETURN', 'SEC INDEX', 'SPEED BRK', 'STALL', 'THR CLB', 'UTC',
+    '-----', 'SRS', 'RWY', 'LAND3', 'SINGLE', '1+F', '%', '°C',
+    'CRUISE', 'N3', 'KG/H', 'PSI', 'F.USED', 'DELTA P', 'FT', 'BRAKES',
+    'ISA', 'GW', 'GWCG', 'ELEV', '50', '100', 'AILERON TRIM', 'BOOST PUMP',
+    'CONDITION', 'CROSSFEED', 'DUMP', 'ELEV TAB', 'ENGAGE', 'EXIT', 'EXTEND', 'FIRE EMERGENCY',
+    'FLASH OVHT', 'GTC', 'LANDING LIGHTS', 'LIGHT', 'LOCK RELEASE', 'MOTOR', 'NACELLE OVHT', 'NOSE DOWN',
+    'NOSE UP', 'PERCENT', 'POWER', 'SET ALTITUDE', 'SYNCHROPHASE', 'TD VALVE', 'TAKEOFF', 'FLIGHT IDLE',
+    'GROUND IDLE', 'MAX REVERSE', 'GROUND STOP', 'FEATHER', 'KNOTS', 'TORQUE', 'IN LB X 1000', 'TIT',
+    'FUEL FLOW', 'PPH X 1000', 'PSI', 'GEARBOX OIL', 'OIL QTY', 'GALS', 'COOLER FLAP', 'RADIO ALT',
+    'FT X 100', 'UTILITY', 'BOOSTER', 'AUXILIARY', 'BRAKES', 'RUDDER BOOST', 'PSI X 1000', 'RUDDER TAB',
+    'LBS X 1000', 'RAMP/DOOR', 'OPEN', 'CLOSE'
     ];
   result := FStrings;
 end;
@@ -114,7 +197,7 @@ begin
   if c = 'W' then exit(13);
   if c = '.' then exit(14);
   if c = ' ' then exit(15);
-  var i: Integer := Variant('ABCDFGHIJKLMOPQRTUVXYZ/-+:°<>()[]*''#').indexOf(c);
+  var i: Integer := Variant('ABCDFGHIJKLMOPQRTUVXYZ/-+:°<>()[]*''#%').indexOf(c);
   if (c <> '') and (i >= 0) then result := 16 + i else result := 15;
 end;
 
@@ -158,9 +241,12 @@ begin
   var seen := NewSet;
   for var k := 0 to list.Length - 1 do
   begin
+    // ('%' and '°' spelt out, as b747/deck.rs strings_wgsl: "%" and "°C" would clash with "/" and "_C")
     var name := '';
     for var ch in list[k] do
       if ((ch >= 'A') and (ch <= 'Z')) or ((ch >= 'a') and (ch <= 'z')) or ((ch >= '0') and (ch <= '9')) then name := name + ch
+      else if ch = '%' then name := name + 'PCT'
+      else if ch = #176 then name := name + 'DEG'
       else name := name + '_';
     if (k > 0) and not Truthy(seen.has(name)) then
     begin
@@ -234,7 +320,9 @@ begin
     0.3, 2.1, 0.3, -0.1, 0.3, -0.1, 0.75, -0.1, 0.25, 2.1, 0.7, 2.1, 0.7, 2.1, 0.7, -0.1,
     0.7, -0.1, 0.25, -0.1, 0.5, 0.5, 0.5, 1.5, 0.1, 0.75, 0.9, 1.25, 0.1, 1.25, 0.9, 0.75,
     0.5, 2.0, 0.45, 1.5, 0.05, 0.05, 0.95, 0.05, 0.95, 0.05, 0.95, 1.95, 0.95, 1.95, 0.05, 1.95,
-    0.05, 1.95, 0.05, 0.05
+    0.05, 1.95, 0.05, 0.05, 0.05, 0.05, 0.95, 1.95, 0.08, 1.45, 0.42, 1.45, 0.42, 1.45, 0.42, 1.95,
+    0.42, 1.95, 0.08, 1.95, 0.08, 1.95, 0.08, 1.45, 0.58, 0.05, 0.92, 0.05, 0.92, 0.05, 0.92, 0.55,
+    0.92, 0.55, 0.58, 0.55, 0.58, 0.55, 0.58, 0.05
   ];
 end;
 
@@ -243,7 +331,7 @@ begin
   result := [
     0, 8, 10, 16, 27, 30, 38, 49, 51, 65, 76, 79, 83, 94, 98, 99, 99, 102, 112, 119,
     125, 128, 137, 140, 143, 147, 150, 152, 156, 164, 170, 179, 186, 188, 193, 195, 197, 200, 203, 204,
-    205, 207, 209, 213, 215, 217, 220, 223, 226, 229, 232, 233, 237
+    205, 207, 209, 213, 215, 217, 220, 223, 226, 229, 232, 233, 237, 246
   ];
 end;
 
@@ -296,7 +384,8 @@ begin
     s := s + '  let fy = y0 + (y1 - y0) * sat(v);'#10 + '  let o = box_line(p, vec2f(x, (y0 + y1) * 0.5), vec2f(w, (y1 - y0) * 0.5), 0.004, aa);'#10 + '  c = put(c, C_WHITE, o);'#10 + '  c = put(c, C_WHITE * 0.92, aa_fill(sd_box(p, vec2f(x, (y0 + fy) * 0.5), vec2f(w - 0.009, max((fy - y0) * 0.5 - 0.004, 0.0))), aa));'#10 + '  let ry = y0 + (y1 - y0) * red;'#10 + '  c = put(c, vec3f(1.0, 0.1, 0.05), aa_line(p.y - ry, 0.006, aa) * step(abs(p.x - x), w + 0.02));'#10 + '  return c;'#10 + '}'#10 + #10 + '// Upper EICAS: EPR, N1 and EGT for each engine, the gear and flaps, fuel and temperature.'#10 + 'fn eicas(p: vec2f, px: f32) -> vec3f {'#10 + '  let P2 = P.params[2];'#10 + '  let P3 = P.params[3];'#10 + '  let P4 = P.params[4];'#10 + '  var c = vec3f(0.0);'#10 + '  let aa = px;'#10 + '  let n1 = P2.x;'#10 + '  for (var i = 0; i < 4; i++) {'#10 + '    let x = -0.80 + f32(i) * 0.24;'#10 + '    if (abs(p.x - x) > 0.12) { continue; }'#10 + '    let jit = (hash1(f32(i) * 3.3) - 0.5) * 0.006;'#10 + '    let e_n1 = max(n1 + jit, 0.0);'#10 + '    let epr = 1.0 + 0.62 * pow(sat((e_n1 - 0.2) / 0.85), 1.6);'#10 + '    let egt = P2.y + (hash1(f32(i) + 7.0) - 0.5) * 18.0;'#10 + '    // EPR'#10 + '    c += eng_tape(p, x, 0.30, 0.66, (epr - 0.9) / 0.8, 0.95, aa);'#10 + '    c = put(c, C_WHITE, box_line(p, vec2f(x, 0.75), vec2f(0.085, 0.045), 0.004, aa));'#10 + '    c = put(c, C_WHITE, num_at(p, vec2f(x, 0.75), epr, 2u, 1u, 0.06, aa, 0.0));'#10 + '    c = put(c, C_GREEN, num_at(p, vec2f(x, 0.86), 1.58, 2u, 1u, 0.05, aa, 0.0));'#10 + '    c = put(c, C_GREEN, aa_line(p.y - (0.30 + 0.36 * (1.58 - 0.9) / 0.8), 0.005, aa) * step(abs(p.x - x), 0.045));'#10 + '    // N1'#10 + '    c += eng_tape(p, x, -0.24, 0.12, e_n1 / 1.15, 1.115 / 1.15, aa);'#10 + '    c = put(c, C_WHITE, box_line(p, vec2f(x, 0.20), vec2f(0.085, 0.045), 0.004, aa));'#10 + '    c = put(c, C_WHITE, num_at(p, vec2f(x, 0.20), e_n1 * 100.0, 1u, 1u, 0.06, aa, 0.0));'#10 + '    // EGT'#10 + '    c += eng_tape(p, x, -0.78, -0.42, egt / 700.0, 650.0 / 700.0, aa);'#10 + '    c = put(c, C_WHITE, box_line(p, vec2f(x, -0.34), vec2f(0.085, 0.045), 0.004, aa));'#10 + '    c = put(c, C_WHITE, num_at(p, vec2f(x, -0.34), round(egt), 0u, 1u, 0.06, aa, 0.0));'#10 + '  }'#10 + '  c = put(c, C_CYAN, str_at(p, vec2f(-0.44, 0.48), S_EPR, 0.05, aa, 0.0));'#10;
     s := s + '  c = put(c, C_CYAN, str_at(p, vec2f(-0.44, -0.06), S_N1, 0.05, aa, 0.0));'#10 + '  c = put(c, C_CYAN, str_at(p, vec2f(-0.44, -0.60), S_EGT, 0.05, aa, 0.0));'#10 + '  // TAT at the top left.'#10 + '  c = put(c, C_CYAN, str_at(p, vec2f(-0.92, 0.92), S_TAT, 0.045, aa, -1.0));'#10 + '  c = put(c, C_WHITE, num_at(p, vec2f(-0.78, 0.92), round(P3.w), 0u, 1u, 0.05, aa, -1.0));'#10 + '  // Gear: a green DOWN box when down and locked, crosshatch in transit, UP after retraction.'#10 + '  let g = P4.z;'#10 + '  let gb = sd_box(p, vec2f(0.62, -0.18), vec2f(0.11, 0.045));'#10 + '  if (g > 0.999) {'#10 + '    c = put(c, C_GREEN, aa_line(gb, 0.005, aa));'#10 + '    c = put(c, C_GREEN, str_at(p, vec2f(0.62, -0.18), S_DOWN, 0.055, aa, 0.0));'#10 + '  } else if (g > 0.001) {'#10 + '    c = put(c, C_WHITE, aa_line(gb, 0.005, aa));'#10 + '    c = put(c, C_WHITE, aa_line(fract((p.x + p.y) * 18.0) - 0.5, 0.08, aa * 18.0) * step(gb, 0.0));'#10 + '  }'#10 + '  if (g < 0.999) { c = put(c, C_WHITE, str_at(p, vec2f(0.62, -0.18), S_UP, 0.055, aa, 0.0) * step(g, 0.001)); }'#10 + '  c = put(c, C_CYAN, str_at(p, vec2f(0.62, -0.27), S_GEAR, 0.045, aa, 0.0));'#10 + '  // Flaps, while they are out: a scale with the position.'#10 + '  let fl = P4.w;'#10 + '  if (fl > 0.5) {'#10 + '    let fy = 0.40 - 0.42 * sat(fl / 30.0);'#10 + '    c = put(c, C_WHITE, box_line(p, vec2f(0.88, 0.19), vec2f(0.022, 0.21), 0.004, aa));'#10 + '    c = put(c, C_GREEN, aa_fill(sd_box(p, vec2f(0.88, (0.40 + fy) * 0.5), vec2f(0.013, (0.40 - fy) * 0.5)), aa));'#10 + '    c = put(c, C_MAG, aa_line(p.y - fy, 0.005, aa) * step(abs(p.x - 0.88), 0.04));'#10 + '    c = put(c, C_GREEN, num_at(p, vec2f(0.80, fy), round(fl), 0u, 1u, 0.05, aa, 1.0));'#10 + '    c = put(c, C_CYAN, str_at(p, vec2f(0.88, 0.46), S_FLAPS, 0.045, aa, 0.0));'#10 + '  }'#10 + '  // Fuel and weight along the bottom.'#10 + '  c = put(c, C_CYAN, str_at(p, vec2f(-0.15, -0.88), S_TOTAL_FUEL, 0.045, aa, -1.0));'#10 + '  c = put(c, C_WHITE, num_at(p, vec2f(0.42, -0.88), P2.w / 1000.0, 1u, 1u, 0.065, aa, 0.0));'#10 + '  c = put(c, C_CYAN, str_at(p, vec2f(0.55, -0.88), S_KGS_X_1000, 0.04, aa, -1.0));'#10 + '  return c;'#10 + '}'#10 + #10 + '// Lower EICAS: the secondary engine page (N2, fuel flow, oil, vibration).'#10 + 'fn eicas2(p: vec2f, px: f32) -> vec3f {'#10 + '  let P2 = P.params[2];'#10 + '  var c = vec3f(0.0);'#10 + '  let aa = px;'#10 + '  let n1 = P2.x;'#10;
     s := s + '  let xs = array<f32, 4>(-0.72, -0.40, 0.40, 0.72);'#10 + '  let labels = array<u32, 6>(S_N2, S_FF, S_OIL_P, S_OIL_T, S_OIL_Q, S_VIB);'#10 + '  let ys = array<f32, 6>(0.62, 0.30, 0.0, -0.30, -0.55, -0.80);'#10 + '  for (var r = 0; r < 6; r++) {'#10 + '    c = put(c, C_CYAN, str_at(p, vec2f(0.0, ys[r]), labels[r], 0.05, aa, 0.0));'#10 + '  }'#10 + '  for (var i = 0; i < 4; i++) {'#10 + '    let x = xs[i];'#10 + '    if (abs(p.x - x) > 0.2) { continue; }'#10 + '    let j = hash1(f32(i) * 5.1);'#10 + '    let n2 = 0.6 + 0.4 * sat(n1 * 1.05) + (j - 0.5) * 0.01;'#10 + '    let ff = P2.z * (0.98 + 0.04 * j) / 1000.0;'#10 + '    let vals = array<f32, 6>(n2 * 100.0, ff, 40.0 + 30.0 * n1 + j * 3.0, 80.0 + 50.0 * n1 + j * 6.0, 17.0 + j * 2.0, 0.3 + 0.6 * n1 * j);'#10 + '    let decs = array<u32, 6>(1u, 1u, 0u, 0u, 0u, 1u);'#10 + '    for (var r = 0; r < 6; r++) {'#10 + '      let bx = vec2f(x, ys[r]);'#10 + '      c = put(c, C_WHITE, box_line(p, bx, vec2f(0.085, 0.045), 0.004, aa) * step(f32(r), 1.5));'#10 + '      c = put(c, C_WHITE, num_at(p, bx, vals[r], decs[r], 1u, 0.06, aa, 0.0));'#10 + '    }'#10 + '  }'#10 + '  return c;'#10 + '}'#10 + #10 + '// A CDU''s screen: a page of the flight plan.'#10 + 'fn cdu_screen(p: vec2f, px: f32, centre: bool) -> vec3f {'#10 + '  var c = vec3f(0.0);'#10 + '  let aa = px;'#10 + '  let lh = 2.0 / 14.0;'#10 + '  let ln = floor((1.0 - p.y) / lh);'#10 + '  let ly = 1.0 - (ln + 0.5) * lh;'#10 + '  if (ln < 0.0 || ln > 13.0) { return c; }'#10 + '  let h = select(0.075, 0.095, ln == 0.0 || (ln % 2.0 == 1.0));'#10 + '  if (ln == 0.0) {'#10 + '    c = put(c, C_WHITE, str_at(p, vec2f(0.0, ly), select(S_ACT_RTE_1_LEGS, S_MENU, centre), 0.09, aa, 0.0));'#10 + '    return c;'#10 + '  }'#10 + '  let seed = ln * 13.1 + select(0.0, 50.0, centre);'#10 + '  let lc = select(select(C_GREEN, C_WHITE, ln % 2.0 == 0.0), C_MAG, ln == 1.0);'#10 + '  c = put(c, lc, rtext(p, vec2f(-0.93, ly), 5u + u32(hash1(seed) * 4.0), seed, h, aa, -1.0));'#10 + '  c = put(c, select(C_WHITE, C_GREEN, ln % 2.0 == 0.0), rtext(p, vec2f(0.93, ly), 3u + u32(hash1(seed + 2.0) * 6.0), seed + 9.0, h, aa, 1.0) * step(0.3, hash1(seed + 4.0)));'#10;
-    s := s + '  return c;'#10 + '}'#10 + #10 + '// The 747''s displays and readouts (DISPLAY extra 20 and up).'#10 + 'fn display747(id: u32, uv: vec2f, px: f32) -> vec3f {'#10 + '  // CRT faces have rounded corners inside the mask.'#10 + '  let corner = sd_box(uv, vec2f(0.0), vec2f(0.88)) - 0.12;'#10 + '  var c = vec3f(0.0);'#10 + '  let P0 = P.params[0];'#10 + '  let P4 = P.params[4];'#10 + '  let pu = max(px, 0.003);'#10 + '  switch id {'#10 + '    case 20u: { c = pfd(uv, pu); }'#10 + '    case 21u: { c = nd(uv, pu); }'#10 + '    case 22u: { c = eicas(uv, pu); }'#10 + '    case 23u: { c = eicas2(uv, pu); }'#10 + '    case 24u: { c = cdu_screen(uv, pu, false); }'#10 + '    case 25u: { c = cdu_screen(uv, pu, true); }'#10 + '    case 26u: { // radio frequency, green'#10 + '      c = put(c, C_GREEN, num_at(uv * vec2f(2.6, 1.0), vec2f(0.0), 118.3 + floor(hash1(floor(uv.x + 3.0)) * 400.0) * 0.025, 2u, 1u, 0.95, pu * 2.6, 0.0) * 0.9);'#10 + '      return c;'#10 + '    }'#10 + '    case 27u: { return C_WHITE * num_at(uv * vec2f(2.6, 1.0), vec2f(0.0), round(max(P0.x, 140.0) / 10.0) * 10.0, 0u, 3u, 1.25, pu * 2.6, 0.0) * 0.8; }'#10 + '    case 28u: { return C_WHITE * num_at(uv * vec2f(2.35, 1.0), vec2f(0.0), (round(P0.w) + 360.0) % 360.0, 0u, 3u, 1.25, pu * 2.35, 0.0) * 0.8; }'#10 + '    case 29u: { return vec3f(0.0); }'#10 + '    case 30u: { return C_WHITE * num_at(uv * vec2f(3.06, 1.0), vec2f(0.0), (floor(P0.y / 1000.0) + 1.0) * 1000.0, 0u, 4u, 1.25, pu * 3.06, 0.0) * 0.8; }'#10 + '    case 31u: { return C_GREEN * num_at(uv * vec2f(3.1, 1.0), vec2f(0.0), 2000.0, 0u, 4u, 1.2, pu * 3.1, 0.0) * 0.8; }'#10 + '    case 32u: { // clock: hours and minutes'#10 + '      let t = P4.y;'#10 + '      let hm = floor(t / 3600.0) * 100.0 + floor((t % 3600.0) / 60.0);'#10 + '      return vec3f(0.85, 0.9, 0.8) * num_at(uv * vec2f(2.6, 1.0), vec2f(0.0), hm, 0u, 4u, 1.2, pu * 2.6, 0.0) * 0.7;'#10 + '    }'#10 + '    case 33u: { return C_GREEN * num_at(uv * vec2f(2.6, 1.0), vec2f(0.0), 200.0, 0u, 3u, 1.2, pu * 2.6, 0.0) * 0.7; }'#10 + '    default: { return vec3f(0.0); }'#10 + '  }'#10 + '  // Scan lines and the phosphor''s slight glow at small sizes.'#10 + '  return c * (1.0 - smoothstep(-0.01, 0.01, corner));'#10 + '}'#10;
+    s := s + '  return c;'#10 + '}'#10 + #10 + '// The 747''s displays and readouts (DISPLAY extra 20 and up).'#10 + 'fn display747(id: u32, uv: vec2f, px: f32) -> vec3f {'#10 + '  // CRT faces have rounded corners inside the mask.'#10 + '  let corner = sd_box(uv, vec2f(0.0), vec2f(0.88)) - 0.12;'#10 + '  var c = vec3f(0.0);'#10 + '  let P0 = P.params[0];'#10 + '  let P4 = P.params[4];'#10 + '  let pu = max(px, 0.003);'#10 + '  switch id {'#10 + '    case 20u: { c = pfd(uv, pu); }'#10 + '    case 21u: { c = nd(uv, pu); }'#10 + '    case 22u: { c = eicas(uv, pu); }'#10 + '    case 23u: { c = eicas2(uv, pu); }'#10 + '    case 24u: { c = cdu_screen(uv, pu, false); }'#10 + '    case 25u: { c = cdu_screen(uv, pu, true); }'#10 + '    case 26u: { // radio frequency, green'#10 + '      c = put(c, C_GREEN, num_at(uv * vec2f(2.6, 1.0), vec2f(0.0), 118.3 + floor(hash1(floor(uv.x + 3.0)) * 400.0) * 0.025, 2u, 1u, 0.95, pu * 2.6, 0.0) * 0.9);'#10 + '      return c;'#10 + '    }'#10 + '    // The MCP windows (the 747): the autopilot''s targets (main.js apRows,'#10 + '    // P.a350[0]: hdg, alt ft, spd kt; [1].x V/S ft/min), where none is set'#10 + '    // the speed and the next thousand feet as before.'#10 + '    case 27u: {'#10 + '      let spd = select(round(max(P0.x, 140.0) / 10.0) * 10.0, round(P.a350[0].w), P.a350[0].w > 1.0);'#10 + '      return C_WHITE * num_at(uv * vec2f(2.6, 1.0), vec2f(0.0), spd, 0u, 3u, 1.25, pu * 2.6, 0.0) * 0.8;'#10 + '    }'#10 + '    case 28u: {'#10 + '      let hdg = select(round(P0.w), round(P.a350[0].y), P.a350[0].x > 0.5 || P.a350[0].y > 0.5 || P.a350[0].z > 0.5);'#10 + '      return C_WHITE * num_at(uv * vec2f(2.35, 1.0), vec2f(0.0), (hdg + 360.0) % 360.0, 0u, 3u, 1.25, pu * 2.35, 0.0) * 0.8;'#10 + '    }'#10 + '    case 29u: {'#10 + '      // blank but in V/S mode'#10 + '      if ((u32(P.a350[0].x) & 64u) == 0u) { return vec3f(0.0); }'#10 + '      return C_WHITE * num_at(uv * vec2f(2.6, 1.0), vec2f(0.0), round(P.a350[1].x / 100.0) * 100.0, 0u, 4u, 1.25, pu * 2.6, 0.0) * 0.8;'#10 + '    }'#10 + '    case 30u: {'#10 + '      let alt = select((floor(P0.y / 1000.0) + 1.0) * 1000.0, round(P.a350[0].z / 100.0) * 100.0, P.a350[0].z > 0.5);'#10;
+    s := s + '      return C_WHITE * num_at(uv * vec2f(3.06, 1.0), vec2f(0.0), alt, 0u, 4u, 1.25, pu * 3.06, 0.0) * 0.8;'#10 + '    }'#10 + '    case 31u: { return C_GREEN * num_at(uv * vec2f(3.1, 1.0), vec2f(0.0), 2000.0, 0u, 4u, 1.2, pu * 3.1, 0.0) * 0.8; }'#10 + '    case 32u: { // clock: hours and minutes'#10 + '      let t = P4.y;'#10 + '      let hm = floor(t / 3600.0) * 100.0 + floor((t % 3600.0) / 60.0);'#10 + '      return vec3f(0.85, 0.9, 0.8) * num_at(uv * vec2f(2.6, 1.0), vec2f(0.0), hm, 0u, 4u, 1.2, pu * 2.6, 0.0) * 0.7;'#10 + '    }'#10 + '    case 33u: { return C_GREEN * num_at(uv * vec2f(2.6, 1.0), vec2f(0.0), 200.0, 0u, 3u, 1.2, pu * 2.6, 0.0) * 0.7; }'#10 + '    default: { return vec3f(0.0); }'#10 + '  }'#10 + '  // Scan lines and the phosphor''s slight glow at small sizes.'#10 + '  return c * (1.0 - smoothstep(-0.01, 0.01, corner));'#10 + '}'#10;
     FINSTRUMENTS := s;
   end;
   result := FINSTRUMENTS;

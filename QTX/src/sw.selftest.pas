@@ -6,7 +6,7 @@
 interface
 
 uses
-  qtx.sysutils, sw.js, sw.math, sw.geo, sw.detail.earcut, sw.aircraft.liveries, sw.airfield.models, sw.mvt, sw.render.instruments, sw.airframe, sw.aircraft.c172_model, sw.aircraft.spec, sw.aircraft.c172_spec, sw.aircraft.dr400_model, sw.aircraft.dr400_spec, sw.aircraft.b747_model, sw.aircraft.b747_deck, sw.aircraft.b747_build, sw.aircraft.b747_spec, sw.aircraft.fa18_model, sw.aircraft.fa18_pit, sw.aircraft.fa18_spec, sw.airports, sw.nav, sw.damage, sw.plane, sw.aircraft.b747_spec, sw.aircraft.fa18_spec, sw.gauges, sw.storm, sw.weather, sw.rain, sw.autopilot, sw.pose, sw.terrain.geoid, sw.airfield.geo, sw.airfield.field, sw.airfield.level, sw.airfield.traffic, sw.atc, sw.particles, sw.crash, sw.destruct, sw.birds, sw.mission, sw.career, sw.cockpit, sw.bindings, sw.input, sw.proxy, sw.radar, sw.snowmap, sw.snow_worker, sw.radar_worker, sw.live, sw.places, sw.workers, sw.water.snow, sw.water.spectrum, sw.terrain.tilebuild, sw.render.pit18, sw.render.shaders, sw.render.clouds_wgsl, sw.webgpu, sw.water.ocean_wgsl, sw.water.ocean, sw.render.renderer, sw.terrain.nightlights, sw.terrain.worker, sw.terrain.world, sw.render.particles, sw.render.rubble, sw.render.birds, sw.render.ao, sw.render.precip, sw.render.airfield, sw.render.clouds, sw.ui, sw.tutorial, sw.worldmap, sw.minimap, sw.touch, sw.weather_ui, sw.controls_ui, sw.career_ui, sw.hangar, sw.mission_ui, sw.audio.synth, sw.audio.params, sw.detail.buildings, sw.detail.trees, sw.detail.roads, sw.detail.cars, sw.detail.build, sw.detail.layer, sw.detail.shaders, sw.fg.xml, sw.fg.proxy, sw.fg.import, sw.fg.jsbsim, sw.fg.yasim, sw.fg.fit, sw.fg.model;
+  qtx.sysutils, sw.js, sw.math, sw.geo, sw.detail.earcut, sw.aircraft.liveries, sw.airfield.models, sw.mvt, sw.render.instruments, sw.airframe, sw.aircraft.c172_model, sw.aircraft.spec, sw.aircraft.c172_spec, sw.aircraft.dr400_model, sw.aircraft.dr400_spec, sw.aircraft.b747_model, sw.aircraft.b747_deck, sw.aircraft.b747_build, sw.aircraft.b747_spec, sw.aircraft.fa18_model, sw.aircraft.fa18_pit, sw.aircraft.fa18_spec, sw.airports, sw.nav, sw.damage, sw.plane, sw.aircraft.b747_spec, sw.aircraft.fa18_spec, sw.gauges, sw.storm, sw.weather, sw.rain, sw.autopilot, sw.pose, sw.terrain.geoid, sw.airfield.geo, sw.airfield.field, sw.airfield.level, sw.airfield.traffic, sw.atc, sw.particles, sw.crash, sw.destruct, sw.birds, sw.mission, sw.career, sw.cockpit, sw.bindings, sw.input, sw.proxy, sw.radar, sw.snowmap, sw.snow_worker, sw.radar_worker, sw.live, sw.places, sw.workers, sw.water.snow, sw.water.spectrum, sw.terrain.tilebuild, sw.render.pit18, sw.render.shaders, sw.render.clouds_wgsl, sw.webgpu, sw.water.ocean_wgsl, sw.water.ocean, sw.render.renderer, sw.terrain.nightlights, sw.terrain.worker, sw.terrain.world, sw.render.particles, sw.render.rubble, sw.render.birds, sw.render.ao, sw.render.precip, sw.render.airfield, sw.render.clouds, sw.ui, sw.tutorial, sw.worldmap, sw.minimap, sw.touch, sw.weather_ui, sw.controls_ui, sw.career_ui, sw.hangar, sw.mission_ui, sw.audio.synth, sw.audio.params, sw.detail.buildings, sw.detail.trees, sw.detail.roads, sw.detail.cars, sw.detail.build, sw.detail.layer, sw.detail.shaders, sw.fg.xml, sw.fg.proxy, sw.fg.import, sw.fg.jsbsim, sw.fg.yasim, sw.fg.fit, sw.fg.model, sw.icing, sw.wake, sw.render.deck350, sw.canopy.consts, sw.canopy.glass, sw.canopy.drops, sw.aircraft.heli_model, sw.aircraft.heli_spec, sw.aircraft.a350_model, sw.aircraft.a350_deck, sw.aircraft.a350_spec;
 
 procedure ExportForTests;
 
@@ -115,6 +115,21 @@ begin
   result := plainModel(buildDr400(o));
 end;
 
+function t_buildHeli(ao: Boolean): Variant;
+begin
+  result := plainModel(sw.aircraft.heli_model.buildHeli);
+end;
+
+function t_seesHeli(e, d: Variant): Boolean;
+begin
+  result := sw.aircraft.heli_model.seesInside(TVec(e), TVec(d));
+end;
+
+function t_heliSpec: Variant;
+begin
+  result := HELI;
+end;
+
 function t_seesDr400(e, d: Variant): Boolean;
 begin
   result := seesDr400(TVec(e), TVec(d));
@@ -186,6 +201,24 @@ end;
 function t_fa18Spec: Variant;
 begin
   result := FA18;
+end;
+
+function t_buildA350(buf: Variant; ao, deck: Boolean): Variant;
+begin
+  var o: TA350Opts;
+  o.noAo := not ao;
+  if deck then o.deck := buildDeck350;
+  result := plainModel(buildA350(sw.aircraft.fa18_model.parseModel(buf, 'a350'), o));
+end;
+
+function t_seesA350(e, d: Variant): Boolean;
+begin
+  result := sw.aircraft.a350_deck.seesInside(TVec(e), TVec(d));
+end;
+
+function t_a350Spec: Variant;
+begin
+  result := A350;
 end;
 
 function t_parseAirports(t: String): Variant; begin result := parseAirports(t); end;
@@ -314,6 +347,8 @@ begin
   if n = 'c172' then result := C172
   else if n = 'dr400' then result := DR400
   else if n = 'b747' then result := B747
+  else if n = 'heli' then result := HELI
+  else if n = 'a350' then result := A350
   else result := FA18;
 end;
 
@@ -332,13 +367,17 @@ begin
   result.hull := p.dmg.hull; result.screen := p.dmg.screen; result.fatigue := p.dmg.fatigue; result.report := p.dmg.report;
   result.crumple := p.dmg.crumple; result.fold := Arr([p.dmg.fold[0].on, p.dmg.fold[1].on]);
   result.anim := p.animState;
+  result.ice := Arr([p.ice.wingMm, p.ice.pitot, p.ice.carb, p.ice.screen]);
+  result.mass := p.mass;
+  result.stallA := p.stallAlpha;
   if Truthy(res) then result.crash := Arr([res.cause, res.pos, res.water]) else result.crash := JNull;
 end;
 
 // tools/cmp_plane.mjs: the same flight run in sw.plane (o: see the JS)
 function t_planeSim(o: Variant): Variant;
 begin
-  var spec := specByName(JStr(o.spec));
+  var spec: TSpec;
+  if Truthy(o.specObj) then spec := o.specObj else spec := specByName(JStr(o.spec));
   var p: TPlane;
   if JStr(o.mode) = 'ground' then p := TPlane.spawnGround(spec, o.lat, o.lon, o.alt, o.heading)
   else p := TPlane.spawn(spec, o.lat, o.lon, o.alt, o.heading, o.speed);
@@ -346,6 +385,30 @@ begin
   if Truthy(o.cold) then p.coldAndDark;
   if Truthy(o.start) then p.startEngine;
   if not IsUndef(o.configure) then p.configure(o.configure[0], o.configure[1], o.configure[2]);
+  if Truthy(o.iceEnv) then
+  begin
+    p.iceEnv := new TIceEnv;
+    p.iceEnv.oatC := o.iceEnv.oatC;
+    p.iceEnv.wet := o.iceEnv.wet;
+    p.iceEnv.humidity := o.iceEnv.humidity;
+  end;
+  if Truthy(o.heat) then
+  begin
+    p.pitotHeat := Truthy(o.heat.pitotHeat);
+    p.antiIce := Truthy(o.heat.antiIce);
+    p.carbHeat := Truthy(o.heat.carbHeat);
+  end;
+  if Truthy(o.wake) then
+  begin
+    p.wake := [];
+    for var wi := 0 to ArrLen(o.wake) - 1 do
+    begin
+      var wv := o.wake[wi];
+      var sg: TWakeSeg;
+      asm @sg = @wv; end;
+      p.wake.Add(sg);
+    end;
+  end;
   result := NewArr;
   var gg: TGauges := nil;
   if Truthy(o.gauges) then gg := TGauges.Create(p, JNum(o.gauges));
@@ -367,6 +430,7 @@ begin
     c.brake := Truthy(fr.brake); c.boost := Truthy(fr.boost); c.reverse := Truthy(fr.reverse); c.starter := Truthy(fr.starter);
     c.brakeLeft := JNum(OrElse(fr.brakeLeft, 0)); c.brakeRight := JNum(OrElse(fr.brakeRight, 0));
     var cmd := JStr(OrElse(fr.cmd, ''));
+    if not IsUndef(fr.tow) then p.tow := fr.tow;
     if cmd = 'gear' then p.toggleGear
     else if cmd = 'flaps+' then p.setFlaps(1)
     else if cmd = 'flaps-' then p.setFlaps(-1)
@@ -504,6 +568,8 @@ begin
       e.glass := Arr([w.glass.wet, ph[0], ph[1], ph[2]]);
       e.air := Arr([air.sigmaW, air.sigmaH, air.lenW, air.lenH, air.draft, air.gust, air.rain, air.hail]);
       e.wind := plane.wind;
+      e.ice := Arr([plane.iceEnv.oatC, plane.iceEnv.wet, plane.iceEnv.humidity]);
+      if w.oroNow <> nil then e.oro := Arr([w.oroNow.w, w.oroNow.slope, w.oroNow.wave, w.oroNow.rotor, ArrLen(w.oro.heights)]) else e.oro := JNull;
       var lc := NewArr; var sh := NewArr; var ra := NewArr; var th := NewArr; var ats := NewArr;
       for var p in pts do
       begin
@@ -1411,6 +1477,9 @@ begin
   result.BUILDINGS := BUILDINGS_WGSL; result.TREE_CULL := TREE_CULL_WGSL; result.TREE_FINISH := TREE_FINISH_WGSL;
   result.TREES := TREES_WGSL; result.ROADS := ROADS_WGSL; result.CARS := CARS_WGSL;
   result.FALLING := fallingTrees(TREES_WGSL);
+  // render/deck350.js, canopy/*_wgsl.js
+  result.DECK350 := DECK350; result.CANOPY_GLASS := CANOPY_GLASS; result.WGSL_CONSTS := WGSL_CONSTS;
+  result.DROPS_SIM := DROPS_SIM; result.DROPS_MAP := DROPS_MAP;
 end;
 // tools/cmp_oceangpu.mjs
 function t_oceanGpu(device, frames, probes: Variant): Variant;
@@ -1453,6 +1522,9 @@ begin
     if Truthy(fs.snow) then r.setSnowMap(fs.snow.px, TVec(fs.snow.c), JNum(fs.snow.w));
     if Truthy(fs.shadows) then r.setShadows(Integer(fs.shadows));
     if Truthy(fs.destroy) then r.destroyTile(tiles[fs.destroy]);
+    if not IsUndef(fs.kind) then r.planeKind := fs.kind;
+    if not IsUndef(fs.bloomOn) then r.bloomOn := fs.bloomOn;
+    if Truthy(fs.paint) then r.setPaint(r.noPaintView);
     r.render(f);
     result.push(JClone(Arr([r.size, r.shadowsOn, r.plane.debris, r.plane.torn, r.aspect])));
   end;
@@ -1599,8 +1671,19 @@ begin
     begin
       if k = 'pave' then al.showPave := v else if k = 'props' then al.showProps := v else if k = 'lights' then al.showLights := v else al.showTraffic := v;
     end;
+  var am := function (m: Variant): Variant begin result := al.addModels(m); end;
+  var gfill := procedure (fn: Variant)
+    begin
+      al.groundFill := function (const cam: TVec; outp: Variant): Variant
+        begin
+          result := CallFn(fn, Arr([cam[0], cam[1], cam[2]]), outp);
+        end;
+    end;
+  var wk := function (pos, reach: Variant): Variant begin result := al.wakeSources(TVec(pos), JNum(reach), NewArr); end;
+  var gt := function (door, left: Variant): Variant begin result := al.gateNear(TVec(door), TVec(left)); end;
   result := NewObj;
-  asm (@result).frame = @frm; (@result).setTraffic = @st; (@result).setOwnLights = @ol; (@result).show = @sh; end;
+  asm (@result).frame = @frm; (@result).setTraffic = @st; (@result).setOwnLights = @ol; (@result).show = @sh;
+    (@result).addModels = @am; (@result).groundFill = @gfill; (@result).wake = @wk; (@result).gate = @gt; end;
 end;
 // tools/cmp_layers.mjs: the cloud layer over a scripted weather
 function t_cloudsRun(canvas, device, op, targets: Variant): Variant;
@@ -1622,6 +1705,15 @@ begin
     if JNum(op.strikeAt) = k then w.strike('cloud', 6, 200, 0.3);
     if JNum(op.jumpAt) = k then cam := llaToPos(JNum(op.lat) + 0.05, JNum(op.lon), JNum(op.alt));
     if JNum(op.offAt) = k then cl.enabled := false;
+    if JNum(op.glowAt) = k then
+    begin
+      var gp := llaToPos(JNum(op.lat), JNum(op.lon), 0);
+      var gc: Variant;
+      asm @gc = @gp; end;
+      cl.setGlow(op.glowPx, gc);
+      cl.glowGround := 120;
+    end;
+    if JNum(op.glowOffAt) = k then cl.setGlow(JNull, JNull);
     if JNum(op.onAt) = k then cl.enabled := true;
     w.advance(JNum(op.dt), cam, TVec(op.sun));
     var vp := NewArr;
@@ -2101,6 +2193,9 @@ begin
       instruments: @t_instruments,
       buildC172: @t_buildC172,
       buildDr400: @t_buildDr400,
+      buildHeli: @t_buildHeli,
+      seesHeli: @t_seesHeli,
+      heliSpec: @t_heliSpec,
       b747Exterior: @t_b747Exterior,
       buildB747: @t_buildB747,
       seesB747: @t_seesB747,
@@ -2226,6 +2321,9 @@ begin
       bearing: @t_bearing,
       radioSteps: @t_radioSteps,
       fa18Spec: @t_fa18Spec,
+      buildA350: @t_buildA350,
+      seesA350: @t_seesA350,
+      a350Spec: @t_a350Spec,
       seesFa18: @t_seesFa18,
       airframeContacts: @t_airframeContacts,
       flapFrac: @t_flapFrac,

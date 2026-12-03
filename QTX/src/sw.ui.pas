@@ -46,6 +46,7 @@ begin
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/><path d="M4.6 7.5h14.8M4.6 16.5h14.8"/>',
   plane: '<path d="M21 4.5c-.9-.9-2.4-.8-3.3.1L14 8.3 5.5 5.8 4 7.3l6.9 4.4-3.3 3.4-2.6-.4-1.2 1.2 3.4 1.6 1.6 3.4 1.2-1.2-.4-2.6 3.4-3.3 4.4 6.9 1.5-1.5-2.5-8.5 3.7-3.7c.9-.9 1-2.4.1-3.3z" fill="currentColor" stroke="none"/>',
   route: '<path d="M7 3.5a4 4 0 0 1 4 4c0 3-4 7-4 7s-4-4-4-7a4 4 0 0 1 4-4z"/><circle cx="7" cy="7.5" r="1.3"/><path d="M7 17.5c1 2 2.5 3 5 3h2.5a3 3 0 0 0 0-6H12a3 3 0 0 1 0-6h1"/><circle cx="18" cy="8.5" r="1.8"/>',
+  replay: '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 3.5v4.5h4.5"/><path d="M10 8.8v6.4l5.2-3.2z" fill="currentColor" stroke-linejoin="round"/>',
   bars: '<path d="M5 20v-6M12 20V9M19 20V4" stroke-width="4" stroke-linecap="butt"/>',
   exit: '<path d="M14 4H6a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 6 20h8"/><path d="M10 12h11M17 8l4 4-4 4"/>',
   sun: '<circle cx="12" cy="12" r="4.2" fill="#ffc83d" stroke="#ffc83d"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" stroke="#ffc83d"/>',

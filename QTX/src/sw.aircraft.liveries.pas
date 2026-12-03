@@ -13,6 +13,7 @@ function C172_LIVERIES: Variant;
 function DR400_LIVERIES: Variant;
 function B747_LIVERIES: Variant;
 function FA18_LIVERIES: Variant;
+function A350_LIVERIES: Variant;
 // the schemes of an aircraft (hangar id) and the one a new session starts with
 function LIVERIES: Variant;
 function DEFAULT_LIVERY: String;
@@ -22,6 +23,8 @@ function liveriesOf(aircraft: String): Variant;
 function liveryUniform(id: String; aircraft: String = 'c172'): Variant;
 // the titles a scheme paints on the aircraft ('' for none)
 function liveryTitle(id: String; aircraft: String = 'c172'): String;
+// the paint picture a scheme is drawn with ({ url, views }), or null for none of its own
+function liveryPaint(id, aircraft: String): Variant;
 // a linear colour as a CSS colour (for the picker's swatches)
 function cssColour(c: Variant): String;
 
@@ -58,11 +61,26 @@ begin
       { id: 'arctic', name: 'Arktis', main: [0.62, 0.64, 0.66], trim: [0.30, 0.33, 0.36], colours: [[0.62, 0.64, 0.66, 1.0], [0.30, 0.33, 0.36, 0.0]] },
       { id: 'desert', name: 'Wüste', main: [0.42, 0.30, 0.17], trim: [0.20, 0.16, 0.10], colours: [[0.42, 0.30, 0.17, 1.0], [0.20, 0.16, 0.10, 0.0]] },
     ];
+    // The A350's (aircraft/a350/mod.rs LIVERIES): Orivante's is the house scheme,
+    // the six projected views of a350_paint.jpg; the other five, all fictional
+    // airlines, are pictures of their own laid out on the model's uv (`paint`,
+    // one 4096 square layer each, fetched when picked). The style in the first
+    // colour's w: 0 the projected views, 1 the uv picture (deck350.js paint350).
+    const A350_UV = [[0, 0, 0, 1.0], [0, 0, 0, 0]];
+    const A350 = [
+      { id: 'orivante', name: 'Orivante', main: [0.004, 0.10, 0.11], trim: [0.80, 0.24, 0.10], colours: [[0, 0, 0, 0], [0, 0, 0, 0]], paint: 'aircraft/a350_paint.jpg', views: 6 },
+      { id: 'borealis', name: 'Borealis', main: [0.009, 0.048, 0.067], trim: [0.178, 0.610, 0.474], colours: A350_UV, paint: 'aircraft/a350_borealis.jpg', views: 1 },
+      { id: 'caldera', name: 'Caldera', main: [0.296, 0.047, 0.026], trim: [0.738, 0.296, 0.098], colours: A350_UV, paint: 'aircraft/a350_caldera.jpg', views: 1 },
+      { id: 'pelagic', name: 'Pelagic', main: [0.008, 0.054, 0.144], trim: [0.051, 0.413, 0.503], colours: A350_UV, paint: 'aircraft/a350_pelagic.jpg', views: 1 },
+      { id: 'sunbird', name: 'Sunbird', main: [0.117, 0.012, 0.054], trim: [0.855, 0.429, 0.053], colours: A350_UV, paint: 'aircraft/a350_sunbird.jpg', views: 1 },
+      { id: 'glacier', name: 'Glacier', main: [0.034, 0.076, 0.138], trim: [0.309, 0.539, 0.708], colours: A350_UV, paint: 'aircraft/a350_glacier.jpg', views: 1 },
+    ];
     @FLiveries = {
       c172: { list: C172, def: 'navy' },
       dr400: { list: DR400, def: 'classic' },
       b747: { list: B747, def: 'classic' },
       fa18: { list: FA18, def: 'tactical' },
+      a350: { list: A350, def: 'orivante' },
     };
   end;
 end;
@@ -91,6 +109,11 @@ end;
 function FA18_LIVERIES: Variant;
 begin
   result := LIVERIES.fa18.list;
+end;
+
+function A350_LIVERIES: Variant;
+begin
+  result := LIVERIES.a350.list;
 end;
 
 function DEFAULT_LIVERY: String;
@@ -158,6 +181,12 @@ function cssColour(c: Variant): String;
 
 begin
   result := 'rgb(' + IntToStr(s(c[0])) + ', ' + IntToStr(s(c[1])) + ', ' + IntToStr(s(c[2])) + ')';
+end;
+
+function liveryPaint(id, aircraft: String): Variant;
+begin
+  var l := findScheme(id, aircraft);
+  if Truthy(l.paint) then result := O(['url', l.paint, 'views', OrElse(l.views, 1)]) else result := JNull;
 end;
 
 end.

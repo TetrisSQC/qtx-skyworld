@@ -1,4 +1,4 @@
-unit sw.bindings;
+﻿unit sw.bindings;
 
 // 1:1 port of NativeJS/src/bindings.js
 // Control bindings (port of src/bind.rs, for the browser): the keyboard's keys
@@ -174,6 +174,9 @@ begin
         { id: 'starter', key: 'KeyO', label: 'Anlasser', hold: true },
         { id: 'mixture_rich', key: 'PageUp', label: 'Gemisch reicher', hold: true },
         { id: 'mixture_lean', key: 'PageDown', label: 'Gemisch magerer', hold: true },
+        { id: 'carb_heat', key: 'F7', label: 'Vergaservorwärmung' },
+        { id: 'pitot_heat', key: 'F8', label: 'Pitotrohrheizung' },
+        { id: 'anti_ice', key: 'F6', label: 'Enteisung (Flügel, Triebwerk, Scheibe)' },
         { id: 'obs_left', key: 'BracketLeft', label: 'OBS-Kurs links', hold: true },
         { id: 'obs_right', key: 'BracketRight', label: 'OBS-Kurs rechts', hold: true },
         { id: 'baro_qnh', key: 'KeyX', label: 'Höhenmesser auf QNH' },
@@ -187,6 +190,11 @@ begin
         { id: 'ap_hdg_right', key: 'Equal', label: 'Autopilot: Kurs rechts' },
         { id: 'ap_alt_down', key: 'Semicolon', label: 'Autopilot: Höhe tiefer' },
         { id: 'ap_alt_up', key: 'Quote', label: 'Autopilot: Höhe höher' },
+        { id: 'ground', key: 'KeyG', label: 'Bodendienste (Pushback, Brücke, Tanken, Boarding)' },
+        { id: 'ap_bar', key: 'KeyY', label: 'Autopilot-Leiste ein / aus' },
+        { id: 'checklist', key: 'KeyN', label: 'Checkliste ein / aus' },
+        { id: 'mouse_yoke', key: 'Backslash', label: 'Maus-Steuerhorn ein / aus (Zeiger = Knüppel, Rad = Gas)' },
+        { id: 'warp', key: 'KeyT', label: 'Zeitraffer 1× / 2× / 4× / 8× / 16× (mit Autopilot)' },
         { id: 'nav_next', key: 'KeyJ', label: 'Nächste NAV-Station' },
         { id: 'nav_prev', key: 'KeyU', label: 'Vorherige NAV-Station' },
         { id: 'adf_next', key: 'Comma', label: 'Nächste ADF-Station' },

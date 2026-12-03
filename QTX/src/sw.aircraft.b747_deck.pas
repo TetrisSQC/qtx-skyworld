@@ -1,4 +1,4 @@
-unit sw.aircraft.b747_deck;
+﻿unit sw.aircraft.b747_deck;
 
 // 1:1 port of NativeJS/src/aircraft/b747_deck.js (port of src/aircraft/b747/deck.rs):
 // the flight deck of the 747-400, laid out from photographs of real ones (JAL,
@@ -703,7 +703,7 @@ end;
 procedure lining(m: TMesh); forward;
 procedure floor_(m: TMesh); forward;
 function mainPanel(m: TMesh): TFace; forward;
-procedure glareshield(m: TMesh; f: TFace); forward;
+procedure glareshield(m: TMesh; f: TFace; b: TBuilder); forward;
 procedure pedestalFixed(m: TMesh; b: TBuilder); forward;
 procedure overhead(o: TMesh; b: TBuilder); forward;
 procedure seats(s: TMesh); forward;
@@ -721,7 +721,7 @@ begin
 
   var m := TMesh.Create;
   var mf := mainPanel(m);
-  glareshield(m, mf);
+  glareshield(m, mf, b);
   pedestalFixed(m, b);
   b.fixed('flight deck panels', G_ENGINE, m);
 
@@ -1759,7 +1759,29 @@ end;
 
 // ---------------------------------------------------------------- glareshield and the mode control panel
 
-procedure glareshield(m: TMesh; f: TFace);
+// The autopilot's knobs and buttons are mouse targets (not in Rust's deck:
+// the web port's own): each its own fixed piece, the target on its face.
+procedure mcpHot(b: TBuilder; e: TFace; const name: String; u, v, z, r: Float; click, wheel: Variant; k: TMesh);
+begin
+  var i := b.fixed(name, G_ENGINE, k);
+  b.pieces[i].hotspot := hot(e.atH(u, v, z), r, click, JNull, wheel);
+end;
+
+procedure mcpButton(b: TBuilder; e: TFace; u, v, hw, hh: Float; st: Integer; const s, id: String);
+begin
+  var k := TMesh.Create;
+  pbutton(k, e, u, v, hw, hh, st, sid(s));
+  mcpHot(b, e, 'mcp button', u, v, 0.009, Max(hw, hh) + 0.002, id, JNull, k);
+end;
+
+procedure mcpKnob(b: TBuilder; e: TFace; u, v, r, seed: Float; star: Boolean; wheel: Variant);
+begin
+  var k := TMesh.Create;
+  knob(k, e, u, v, r, seed, star);
+  mcpHot(b, e, 'mcp knob', u, v, 0.011, r + 0.003, JNull, wheel, k);
+end;
+
+procedure glareshield(m: TMesh; f: TFace; b: TBuilder);
 begin
   // The MCP's face: under the glareshield's lip, leaning back.
   var lip := f.atH(0, 0.175, 0);
@@ -1836,45 +1858,50 @@ begin
   // knob, LNAV / VNAV / FL CH, HDG window, bank limit and HDG knob, HOLD,
   // V/S window and wheel, ALT window and knob, ALT HOLD, autopilot CMD
   // buttons, disengage bar, LOC / APP, F/D on the right.
+  // Speed, heading, V/S and altitude knobs turn with the wheel; the mode
+  // buttons do what the autopilot keys do (LNAV and LOC both the NAV mode,
+  // which follows NAV 1; each CMD button the autopilot on or off).
   toggle(m, e, -0.268, -0.005, true);
   legend(m, e, -0.268, 0.024, 0.008, 0.0045, style.TEXT2, sid('F/D'));
   toggle(m, e, -0.238, 0.014, true);
   legend(m, e, -0.238, 0.041, 0.012, 0.003, style.TEXT, sid('A/T ARM'));
   pbutton(m, e, -0.238, -0.021, 0.0095, 0.0085, style.BUTTON, sid('THR'));
-  pbutton(m, e, -0.238, -0.044, 0.0095, 0.0085, style.BUTTON, sid('SPD'));
+  mcpButton(b, e, -0.238, -0.044, 0.0095, 0.0085, style.BUTTON, 'SPD', 'ap_at');
   readout(m, e, -0.19, 0.022, 0.022, 0.0085, screen.MCP_IAS);
   legend(m, e, -0.19, 0.043, 0.017, 0.0032, style.TEXT, sid('IAS/MACH'));
-  knob(m, e, -0.19, -0.022, 0.0088, 211, false);
+  mcpKnob(b, e, -0.19, -0.022, 0.0088, 211, false, wheelOf('ap_spd_up', 'ap_spd_down'));
   rbutton(m, e, -0.215, -0.004, 0.0035, BTN);
-  pbutton(m, e, -0.142, 0.026, 0.0095, 0.0085, style.BUTTON_LIT, sid('LNAV'));
+  mcpButton(b, e, -0.142, 0.026, 0.0095, 0.0085, style.BUTTON_LIT, 'LNAV', 'ap_nav');
   pbutton(m, e, -0.142, 0.002, 0.0095, 0.0085, style.BUTTON_LIT, sid('VNAV'));
   pbutton(m, e, -0.142, -0.028, 0.0095, 0.0085, style.BUTTON, sid('FL CH'));
   readout(m, e, -0.09, 0.022, 0.02, 0.0085, screen.MCP_HDG);
   legend(m, e, -0.09, 0.043, 0.008, 0.0032, style.TEXT, sid('HDG'));
-  knob(m, e, -0.09, -0.014, 0.0085, 212, true);
-  pbutton(m, e, -0.09, -0.044, 0.0095, 0.0075, style.BUTTON, sid('HOLD'));
+  mcpKnob(b, e, -0.09, -0.014, 0.0085, 212, true, wheelOf('ap_hdg_right', 'ap_hdg_left'));
+  mcpButton(b, e, -0.09, -0.044, 0.0095, 0.0075, style.BUTTON, 'HOLD', 'ap_hdg');
   readout(m, e, -0.03, 0.022, 0.022, 0.0085, screen.MCP_VS);
   legend(m, e, -0.03, 0.043, 0.016, 0.0032, style.TEXT, sid('VERT SPD'));
   // The V/S thumbwheel.
-  m.lathe(CREAM.pat(pat.KNURL), madd(e.atH(-0.03, -0.014, 0.004), XV, -0.006), XV, [V2(0, 0), V2(0.011, 0), V2(0.011, 0.012), V2(0, 0.012)], 18, false);
-  pbutton(m, e, -0.03, -0.044, 0.0095, 0.0075, style.BUTTON, sid('V/S'));
+  var vsw := TMesh.Create;
+  vsw.lathe(CREAM.pat(pat.KNURL), madd(e.atH(-0.03, -0.014, 0.004), XV, -0.006), XV, [V2(0, 0), V2(0.011, 0), V2(0.011, 0.012), V2(0, 0.012)], 18, false);
+  mcpHot(b, e, 'mcp vs wheel', -0.03, -0.014, 0.016, 0.013, JNull, wheelOf('ap_vs_up', 'ap_vs_down'), vsw);
+  mcpButton(b, e, -0.03, -0.044, 0.0095, 0.0075, style.BUTTON, 'V/S', 'ap_vs');
   readout(m, e, 0.035, 0.022, 0.026, 0.0085, screen.MCP_ALT);
   legend(m, e, 0.035, 0.043, 0.008, 0.0032, style.TEXT, sid('ALT'));
-  knob(m, e, 0.035, -0.014, 0.0088, 213, false);
-  pbutton(m, e, 0.035, -0.044, 0.0095, 0.0075, style.BUTTON, sid('HOLD'));
+  mcpKnob(b, e, 0.035, -0.014, 0.0088, 213, false, wheelOf('ap_alt_up', 'ap_alt_down'));
+  mcpButton(b, e, 0.035, -0.044, 0.0095, 0.0075, style.BUTTON, 'HOLD', 'ap_alt');
   var cmds: TStrArray := ['CMD L', 'CMD C', 'CMD R'];
   for var k := 0 to 2 do
   begin
     var st := style.BUTTON;
     if k = 1 then st := style.BUTTON_LIT;
-    pbutton(m, e, 0.1 + k * 0.03, 0.018, 0.0105, 0.009, st, sid(cmds[k]));
+    mcpButton(b, e, 0.1 + k * 0.03, 0.018, 0.0105, 0.009, st, cmds[k], 'ap');
   end;
   legend(m, e, 0.13, 0.04, 0.02, 0.0032, style.TEXT, sid('CMD'));
   // The disengage bar.
   m.rbox(CREAM, e.atH(0.13, -0.022, 0.006), [0.04, 0.005, 0.004], 0.002, e.rot);
   legend(m, e, 0.13, -0.036, 0.022, 0.0028, style.TEXT, sid('DISENGAGE'));
-  pbutton(m, e, 0.2, 0.014, 0.0095, 0.0085, style.BUTTON, sid('LOC'));
-  pbutton(m, e, 0.2, -0.018, 0.0095, 0.0085, style.BUTTON, sid('APP'));
+  mcpButton(b, e, 0.2, 0.014, 0.0095, 0.0085, style.BUTTON, 'LOC', 'ap_nav');
+  mcpButton(b, e, 0.2, -0.018, 0.0095, 0.0085, style.BUTTON, 'APP', 'ap_apr');
   toggle(m, e, 0.248, -0.005, true);
   legend(m, e, 0.248, 0.024, 0.008, 0.0045, style.TEXT2, sid('F/D'));
   // Display select panels at the strip's ends.

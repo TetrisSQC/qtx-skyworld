@@ -1,4 +1,4 @@
-unit sw.terrain.nightlights;
+﻿unit sw.terrain.nightlights;
 
 // 1:1 port of NativeJS/src/terrain/nightlights.js
 // Artificial light at night (port of sources.rs `NightLights`): NASA's Black
@@ -42,6 +42,10 @@ type
     // One byte per mask pixel (maskN x maskN; JS `MASK`) of tile id (a promise of a Uint8Array):
     // 0..255 = 0..1 linear, averaged over the pixel; nothing over water (`mask`: the RGBA tile mask, R = water; may be null).
     function tileMask(id: TTileId; mask: Variant; maskN: Integer = 256): Variant;
+    // The light rising off the ground on an n x n grid of `cell`-metre cells
+    // centred on (lat0, lon0) degrees, north row first (sources.rs grid, for
+    // sw.skyglow): each cell the mean of a few taps of the finest level. Promise of a Float32Array.
+    function grid(lat0, lon0: Float; n: Integer; cell: Float): Variant;
   end;
 
 // Box-filtered mip chain of a square one-byte image (size a power of two).
@@ -289,6 +293,71 @@ begin
                 end;
               end;
               &out[i] := Min(255, MathFloor((sum / (taps * taps)) * 255 + 0.5));
+            end;
+          result := &out;
+        end);
+    end);
+end;
+
+function TNightLights.grid(lat0, lon0: Float; n: Integer; cell: Float): Variant;
+begin
+  var me := Self;
+  result := init.then(function (x: Variant): Variant
+    begin
+      var cols := me.levels[0][0]; var rows := me.levels[0][1]; var deg := me.levels[0][2]; var first := me.levels[0][3];
+      var bb := me.b;
+      var ppd := bb / deg;
+      var pxM := 111320 / ppd;
+      var taps := Min(Max(Ceil(cell / pxM) + 1, 2), 6);
+      var mdeg := 180 / (PI * 6371008.8);
+      var coslat := Max(Cos((lat0 * PI) / 180), 0.05);
+      var half := n * 0.5;
+      var W := cols * bb; var Hh := rows * bb;
+      var ys: TIntArray := [];
+      var xs: TIntArray := [];
+      for var j := 0 to n * taps - 1 do
+      begin
+        var nmv := (half - j / taps - 0.5 / taps) * cell;
+        ys.Add(Integer(Max(0, Min(Hh - 1, MathFloor((90 - RT(lat0 + nmv * mdeg)) * ppd)))));
+      end;
+      for var i := 0 to n * taps - 1 do
+      begin
+        var em := (i / taps + 0.5 / taps - half) * cell;
+        var fx := MathFloor((lon0 + (em * mdeg) / coslat + 180) * ppd);
+        xs.Add(Integer(RemEuclid(fx, W)));
+      end;
+      var keys := NewSet;
+      var bys := NewSet; var bxs := NewSet;
+      for var y in ys do bys.add(y div bb);
+      for var xx in xs do bxs.add(xx div bb);
+      asm for (const by of @bys) for (const bx of @bxs) (@keys).add(@first + by * @cols + bx); end;
+      var ks: Variant;
+      asm @ks = [...@keys]; end;
+      var proms := NewArr;
+      for var i := 0 to ArrLen(ks) - 1 do proms.push(me.block(Integer(ks[i])));
+      result := PromiseAll(proms).then(function (got: Variant): Variant
+        begin
+          var blocks := NewMap;
+          for var i := 0 to ArrLen(ks) - 1 do blocks.set(ks[i], got[i]);
+          var lin := LIN;
+          var &out := F32(n * n);
+          for var j := 0 to n - 1 do
+            for var i := 0 to n - 1 do
+            begin
+              var sum: Float := 0;
+              for var ty := 0 to taps - 1 do
+              begin
+                var y := ys[j * taps + ty];
+                var row := first + (y div bb) * cols;
+                var yo := (y mod bb) * bb;
+                for var tx := 0 to taps - 1 do
+                begin
+                  var xx := xs[i * taps + tx];
+                  var p := blocks.get(row + (xx div bb));
+                  if Truthy(p) then sum := sum + JNum(lin[p[yo + (xx mod bb)]]);
+                end;
+              end;
+              &out[j * n + i] := sum / (taps * taps);
             end;
           result := &out;
         end);

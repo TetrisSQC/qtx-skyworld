@@ -1,4 +1,4 @@
-unit sw.storm;
+﻿unit sw.storm;
 
 // 1:1 port of NativeJS/src/storm.js
 // Thunderstorms up close (port of src/storm.rs): what the storm cells
@@ -47,6 +47,9 @@ type
     storms: Float;
     function steady(const pos: TVec; agl: Float): TVec; virtual; abstract;
     function base: Float; virtual; abstract;
+    // what orographic.js reads of the weather too: the wind speed (m/s) and how stable the air is (0..1)
+    function windSpeedNow: Float; virtual; abstract;
+    function stability: Float; virtual; abstract;
   end;
 
   // The storm cells' rain, cloud and air at a point.
