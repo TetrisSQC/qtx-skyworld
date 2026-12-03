@@ -174,7 +174,7 @@ begin
       tiltNote('Dieses Gerät meldet keine Lage.');
       exit;
     end;
-    if TypeOf(D.requestPermission) = 'function' then
+    if JTypeOf(D.requestPermission) = 'function' then
     begin
       if not asked then exit; // (iOS: only from a tap)
       var ok := procedure (r: Variant)

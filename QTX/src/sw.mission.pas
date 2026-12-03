@@ -147,7 +147,7 @@ end;
 
 function str(v: Variant; max: Integer = 200): String;
 begin
-  if TypeOf(v) = 'string' then asm @result = (@v).trim().slice(0, @max); end
+  if JTypeOf(v) = 'string' then asm @result = (@v).trim().slice(0, @max); end
   else result := '';
 end;
 
@@ -198,7 +198,7 @@ end;
 
 function normalizeMission(m: Variant): Variant;
 begin
-  if (not Truthy(m)) or (TypeOf(m) <> 'object') then raise Exception.Create('Keine Missionsbeschreibung (JSON-Objekt erwartet).');
+  if (not Truthy(m)) or (JTypeOf(m) <> 'object') then raise Exception.Create('Keine Missionsbeschreibung (JSON-Objekt erwartet).');
   var &out := NewObj;
   var id := str(m.id, 64);
   if id = '' then id := newId;

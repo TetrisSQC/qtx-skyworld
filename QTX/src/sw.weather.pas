@@ -1494,10 +1494,10 @@ begin
   if not Truthy(c) then exit(JNull);
   var f := function (k: String): Variant
     begin
-      if TypeOf(c[k]) = 'number' then result := c[k] else result := JNull;
+      if JTypeOf(c[k]) = 'number' then result := c[k] else result := JNull;
     end;
   var elev: Float := 0;
-  if TypeOf(j.elevation) = 'number' then elev := JNum(j.elevation);
+  if JTypeOf(j.elevation) = 'number' then elev := JNum(j.elevation);
   var code := Round(JNum(Coalesce(f('weather_code'), 0)));
   var lowC := JNum(Coalesce(f('cloud_cover_low'), 0)) / 100;
   var mid := JNum(Coalesce(f('cloud_cover_mid'), 0)) / 100;
@@ -1753,7 +1753,7 @@ begin
   for var i := 0 to ArrLen(list) - 1 do
   begin
     var m := list[i];
-    if IsNullish(m) or (TypeOf(m.lat) <> 'number') or (TypeOf(m.lon) <> 'number') then continue;
+    if IsNullish(m) or (JTypeOf(m.lat) <> 'number') or (JTypeOf(m.lon) <> 'number') then continue;
     var d := distKmLL(lat, lon, JNum(m.lat), JNum(m.lon));
     if d < bd then
     begin
@@ -1855,22 +1855,22 @@ end;
 
 function fromMetar(m: Variant): Variant;
 begin
-  if IsNullish(m) or (TypeOf(m.icaoId) <> 'string') then exit(JNull);
+  if IsNullish(m) or (JTypeOf(m.icaoId) <> 'string') then exit(JNull);
   var raw := '';
-  if TypeOf(m.rawOb) = 'string' then raw := JStr(m.rawOb);
+  if JTypeOf(m.rawOb) = 'string' then raw := JStr(m.rawOb);
   var elev: Float := 0;
-  if TypeOf(m.elev) = 'number' then elev := JNum(m.elev);
+  if JTypeOf(m.elev) = 'number' then elev := JNum(m.elev);
   var wind: Float := 0;
-  if TypeOf(m.wspd) = 'number' then wind := JNum(m.wspd);
+  if JTypeOf(m.wspd) = 'number' then wind := JNum(m.wspd);
   wind := wind / 1.94384;
   var gust: Variant := JNull;
-  if TypeOf(m.wgst) = 'number' then gust := JNum(m.wgst) / 1.94384;
+  if JTypeOf(m.wgst) = 'number' then gust := JNum(m.wgst) / 1.94384;
   var windFrom: Variant := JNull; // ("VRB": variable)
-  if TypeOf(m.wdir) = 'number' then windFrom := m.wdir;
+  if JTypeOf(m.wdir) = 'number' then windFrom := m.wdir;
   // visibility in statute miles: 6, "6+", "1/2", "1 1/2" ("6+": as clear as the sky model goes)
   var visKm: Variant := JNull;
-  if TypeOf(m.visib) = 'number' then visKm := JNum(m.visib) * 1.609
-  else if (TypeOf(m.visib) = 'string') and not Truthy(m.visib.trim().endsWith('+')) then
+  if JTypeOf(m.visib) = 'number' then visKm := JNum(m.visib) * 1.609
+  else if (JTypeOf(m.visib) = 'string') and not Truthy(m.visib.trim().endsWith('+')) then
   begin
     var v := statuteMiles(m.visib);
     if IsNullish(v) then visKm := JNull else visKm := JNum(v) * 1.609;
@@ -1878,7 +1878,7 @@ begin
   var tokens: Variant;
   asm @tokens = (@raw).split(/\s+/); end;
   var wx := '';
-  if TypeOf(m.wxString) = 'string' then wx := JStr(m.wxString);
+  if JTypeOf(m.wxString) = 'string' then wx := JStr(m.wxString);
   var cavok := Truthy(tokens.includes('CAVOK'));
   // the cloud layers: [cover 0..1, base m above sea level], lowest first
   var layers := NewArr;
@@ -1888,7 +1888,7 @@ begin
       var c := m.clouds[i];
       if IsNullish(c) then continue;
       var cv := coverOf(c.cover);
-      if IsNullish(cv) or (TypeOf(c.base) <> 'number') then continue;
+      if IsNullish(cv) or (JTypeOf(c.base) <> 'number') then continue;
       layers.push(Arr([cv, JNum(c.base) / 3.28084 + elev]));
     end;
   layers.sort(lambda (a, b: Variant): Float => JNum(a[1]) - JNum(b[1]));
@@ -1917,9 +1917,9 @@ begin
   var foggy := false;
   for var f in ['FG', 'BR', 'HZ', 'FU', 'DU', 'SA'] do if Pos(f, wx) > 0 then foggy := true;
   var temp: Variant := JNull;
-  if (TypeOf(m.temp) = 'number') and (JNum(m.temp) > -80) and (JNum(m.temp) < 60) then temp := m.temp;
+  if (JTypeOf(m.temp) = 'number') and (JNum(m.temp) > -80) and (JNum(m.temp) < 60) then temp := m.temp;
   var qnh: Variant := JNull;
-  if (TypeOf(m.altim) = 'number') and (JNum(m.altim) >= 850) and (JNum(m.altim) < 1100) then qnh := m.altim;
+  if (JTypeOf(m.altim) = 'number') and (JNum(m.altim) >= 850) and (JNum(m.altim) < 1100) then qnh := m.altim;
   var t := NewObj;
   t.clouds := clouds;
   t.base := base;

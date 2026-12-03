@@ -31,7 +31,7 @@ implementation
 // a number in [lo, hi] written plainly (up to 4 digits, 6 decimals), else null
 function num(v: Variant; lo, hi: Float): Variant;
 begin
-  if TypeOf(v) <> 'string' then exit(JNull);
+  if JTypeOf(v) <> 'string' then exit(JNull);
   var ok: Boolean;
   var dl := Chr(36);
   var pat := '^-?\d{1,4}(\.\d{1,6})?' + dl;
@@ -49,7 +49,7 @@ end;
 function metarUrl(p: Variant): Variant;
 begin
   var b: Variant := NewArr;
-  if TypeOf(p.bbox) = 'string' then b := p.bbox.split(',');
+  if JTypeOf(p.bbox) = 'string' then b := p.bbox.split(',');
   if ArrLen(b) <> 4 then exit(JNull);
   var s := num(b[0], -90, 90); var w := num(b[1], -180, 180); var n := num(b[2], -90, 90); var e := num(b[3], -180, 180);
   if IsNullish(s) or IsNullish(w) or IsNullish(n) or IsNullish(e) then exit(JNull);

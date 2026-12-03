@@ -713,7 +713,7 @@ end;
 
 function isObj(v: Variant): Boolean;
 begin
-  result := Truthy(v) and (TypeOf(v) = 'object');
+  result := Truthy(v) and (JTypeOf(v) = 'object');
 end;
 
 function finiteNonNeg(v: Variant): Boolean;
@@ -736,13 +736,13 @@ begin
   for var k in ObjKeys(def0) do
   begin
     var df := def0[k];
-    if (TypeOf(df) = 'number') and not finiteNonNeg(t[k]) then t[k] := df;
+    if (JTypeOf(df) = 'number') and not finiteNonNeg(t[k]) then t[k] := df;
   end;
   if not (SameValue(t.bestFpm, JNull) or finiteNum(t.bestFpm)) then t.bestFpm := JNull;
   var aps := NewArr;
   if IsArrayJS(t.airports) then
     for var i := 0 to ArrLen(t.airports) - 1 do
-      if TypeOf(t.airports[i]) = 'string' then aps.push(t.airports[i].slice(0, 8));
+      if JTypeOf(t.airports[i]) = 'string' then aps.push(t.airports[i].slice(0, 8));
   t.airports := aps;
   if not isObj(t.byAircraft) then t.byAircraft := NewObj;
   c.totals := t;
@@ -910,7 +910,7 @@ begin
   d := sanitize(dd);
   d.licenceSeen := licenceLevel(d.totals, d);
   save;
-  if TypeOf(dd.pilot) = 'string' then result := JStr(dd.pilot.slice(0, 24)) else result := '';
+  if JTypeOf(dd.pilot) = 'string' then result := JStr(dd.pilot.slice(0, 24)) else result := '';
 end;
 
 procedure TCareer.reset;

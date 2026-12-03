@@ -305,7 +305,7 @@ begin
       end
       else badge := 'Im Original, Web-Port folgt';
       var cruise: Variant;
-      if TypeOf(f.cruise) = 'number' then cruise := fmt(f.cruise) + ' kt' else cruise := f.cruise;
+      if JTypeOf(f.cruise) = 'number' then cruise := fmt(f.cruise) + ' kt' else cruise := f.cruise;
       var vne: Variant := JNull;
       if Truthy(f.vne) then vne := fmt(f.vne) + ' kt';
       var paint := '';

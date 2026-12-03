@@ -581,12 +581,12 @@ begin
   begin
     var k := jk[id];
     var a := action(id);
-    if Truthy(a) and (not SameValue(a.keyboard, false)) and (SameValue(k, JNull) or (TypeOf(k) = 'string')) then keys[id] := k;
+    if Truthy(a) and (not SameValue(a.keyboard, false)) and (SameValue(k, JNull) or (JTypeOf(k) = 'string')) then keys[id] := k;
   end;
   for var id in ObjKeys(ja) do
   begin
     var b := ja[id];
-    if (not Truthy(axisDef(id))) or IsNullish(b) or (TypeOf(b.dev) <> 'string') or not isInt(b.code) then continue;
+    if (not Truthy(axisDef(id))) or IsNullish(b) or (JTypeOf(b.dev) <> 'string') or not isInt(b.code) then continue;
     var o := NewObj;
     o.dev := b.dev;
     o.name := OrElse(b.name, b.dev);
@@ -600,7 +600,7 @@ begin
   for var id in ObjKeys(jb) do
   begin
     var b := jb[id];
-    if Truthy(action(id)) and (not IsNullish(b)) and (TypeOf(b.dev) = 'string') and isInt(b.code) then
+    if Truthy(action(id)) and (not IsNullish(b)) and (JTypeOf(b.dev) = 'string') and isInt(b.code) then
     begin
       var o := NewObj;
       o.dev := b.dev;

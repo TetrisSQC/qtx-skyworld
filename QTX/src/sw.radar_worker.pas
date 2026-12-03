@@ -42,7 +42,7 @@ begin
       if (not IsNullish(j)) and not IsNullish(j.radar) then past := j.radar.past;
       var last: Variant := JNull;
       if IsArrayJS(past) and (ArrLen(past) > 0) then last := past[ArrLen(past) - 1];
-      if IsNullish(last) or (not Truthy(last.path)) or (TypeOf(last.time) <> 'number') then JSThrow('RainViewer: kein Radarbild');
+      if IsNullish(last) or (not Truthy(last.path)) or (JTypeOf(last.time) <> 'number') then JSThrow('RainViewer: kein Radarbild');
       if (not Truthy(frame)) or not SameValue(frame.path, last.path) then tiles.clear();
       var f := NewObj;
       f.host := OrElse(j.host, 'https://tilecache.rainviewer.com');

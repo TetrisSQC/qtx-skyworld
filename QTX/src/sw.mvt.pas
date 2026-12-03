@@ -489,7 +489,7 @@ end;
 
 function parseColour(s: Variant): Variant;
 begin
-  if TypeOf(s) <> 'string' then exit(JNull);
+  if JTypeOf(s) <> 'string' then exit(JNull);
   var t := JStr(s.trim().toLowerCase());
   if Truthy(Variant(t).startsWith('#')) then
   begin

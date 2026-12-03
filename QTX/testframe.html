@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>QTX test frame</title>
+<script type="importmap">
+{ "imports": {
+  "vm": "/tools/browser/vm.mjs", "node:vm": "/tools/browser/vm.mjs",
+  "fs": "/tools/browser/fs.mjs", "node:fs": "/tools/browser/fs.mjs",
+  "zlib": "/tools/browser/zlib.mjs", "node:zlib": "/tools/browser/zlib.mjs"
+} }
+</script>
+</head>
+<body>
+<script type="module">
+// Runs one tools/cmp_*.mjs (JS original vs compiled QTX) in this frame, reporting to the page.
+import { Buffer } from '/tools/browser/buf.mjs';
+const q = new URLSearchParams(location.search);
+const script = q.get('s'), id = q.get('id'), args = q.getAll('a');
+const send = (kind, text) => parent.postMessage({ qtxTest: true, id, kind, text }, '*');
+globalThis.__swSelfTest = true;
+globalThis.Buffer = Buffer;
+globalThis.process = { argv: ['node', script, ...args], exit() {}, env: {} };
+for (const k of ['log', 'info', 'warn', 'error']) {
+  const orig = console[k].bind(console);
+  console[k] = (...a) => {
+    orig(...a);
+    send(k, a.map((x) => (typeof x === 'string' ? x : (() => { try { return JSON.stringify(x); } catch { return String(x); } })())).join(' '));
+  };
+}
+addEventListener('error', (e) => send('crash', String(e.error?.stack || e.message)));
+addEventListener('unhandledrejection', (e) => send('crash', String(e.reason?.stack || e.reason)));
+try {
+  await import('/tools/' + script);
+  send('done', '');
+} catch (e) {
+  send('crash', String(e?.stack || e));
+  send('done', '');
+}
+</script>
+</body>
+</html>

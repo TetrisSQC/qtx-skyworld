@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QTX Port-Test</title>
+<style>
+  :root { --bg: #0f1419; --panel: #171e26; --line: #263241; --text: #dbe4ee; --dim: #8a99aa; --ok: #46c47e; --bad: #ef5b5b; --run: #e8b54a; --accent: #5aa9f0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 18px 20px 6px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  p.sub { color: var(--dim); margin: 0; max-width: 900px; }
+  main { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; padding: 16px 20px 30px; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+  button { background: #22303f; color: var(--text); border: 1px solid #344558; border-radius: 6px; padding: 5px 11px; cursor: pointer; font: inherit; }
+  button:hover { border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .sum { color: var(--dim); }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 5px 6px; border-top: 1px solid var(--line); vertical-align: top; }
+  td.st { width: 92px; white-space: nowrap; font-weight: 600; }
+  td.t { width: 64px; color: var(--dim); text-align: right; white-space: nowrap; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); } .run { color: var(--run); } .idle { color: var(--dim); }
+  .name { cursor: pointer; }
+  .name small { color: var(--dim); margin-left: 6px; }
+  pre { margin: 6px 0 0; padding: 8px; background: #0b1015; border-radius: 6px; max-height: 260px; overflow: auto; font: 12px/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+  .live { display: grid; gap: 10px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  .card h3 { margin: 0 0 6px; font-size: 14px; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .card .out { color: var(--dim); font-size: 13px; }
+  .card .out b { color: var(--text); font-weight: 600; }
+  input { background: #0b1015; color: var(--text); border: 1px solid #344558; border-radius: 6px; padding: 5px 8px; font: inherit; width: 100px; }
+  input.wide { width: 180px; }
+  iframe { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SkyWorld → Quartex Pascal: Port-Test im Browser</h1>
+  <p class="sub">Links laufen die Vergleiche JS-Original ↔ kompiliertes <code>QTX/index.js</code> (tools/cmp_*.mjs) in diesem Browser, jede in einem eigenen Rahmen.
+  Rechts rufen die portierten Units die echten Dienste auf (über <code>proxy.php</code> von tools/serve.mjs). Die Simulation selbst startet erst mit dem Renderer und main.</p>
+</header>
+<main>
+  <section>
+    <div class="bar">
+      <h2 style="margin:0">Vergleiche JS ↔ QTX</h2>
+      <button id="runAll">Alle starten</button>
+      <button id="runFailed">Fehlgeschlagene erneut</button>
+      <span class="sum" id="sum"></span>
+    </div>
+    <table id="suites"></table>
+  </section>
+  <section>
+    <h2>Live-Dienste (portierte Units, echte Server)</h2>
+    <div class="bar">
+      <label>Breite <input id="lat" value="47.45"></label>
+      <label>Länge <input id="lon" value="8.56"></label>
+      <button id="liveAll">Alle abfragen</button>
+    </div>
+    <div class="live">
+      <div class="card"><h3>Wetter: METAR über proxy.php, sonst Open-Meteo <button data-live="wx">Abfragen</button></h3><div class="out" id="wx">–</div></div>
+      <div class="card"><h3>Wetterradar (Worker „radar“, RainViewer) <button data-live="radar">Abfragen</button></h3><div class="out" id="radar">–</div></div>
+      <div class="card"><h3>Schneedecke (Worker „snow“, NSIDC IMS über proxy.php, ~38 MB) <button data-live="snow">Abfragen</button></h3><div class="out" id="snow">–</div></div>
+      <div class="card"><h3>Live-Verkehr (adsb.lol über proxy.php) <button data-live="adsb">Abfragen</button></h3><div class="out" id="adsb">–</div></div>
+      <div class="card"><h3>Ortssuche (Nominatim) <span><input id="place" class="wide" value="Zürich Flughafen"> <button data-live="places">Suchen</button></span></h3><div class="out" id="places">–</div></div>
+    </div>
+  </section>
+</main>
+<script>globalThis.__swSelfTest = true;</script>
+<script src="index.js"></script>
+<script>main();</script>
+<script type="module">
+// ---------------------------------------------------------------- the comparisons
+const SUITES = [
+  ['cmp_spec.mjs', ['c172'], 'Flugzeug-Specs C172'], ['cmp_spec.mjs', ['dr400'], 'Specs DR400'], ['cmp_spec.mjs', ['b747'], 'Specs B747'], ['cmp_spec.mjs', ['fa18'], 'Specs F/A-18'],
+  ['cmp_model.mjs', ['c172'], 'Modell C172'], ['cmp_model.mjs', ['dr400'], 'Modell DR400'], ['cmp_model.mjs', ['b747'], 'Modell B747'], ['cmp_model.mjs', ['fa18'], 'Modell F/A-18'],
+  ['cmp_models.mjs', [], 'Flugplatz-Modelle'], ['cmp_instruments.mjs', [], 'Instrumente'], ['cmp_mvt.mjs', [], 'Vektorkacheln (MVT)'],
+  ['cmp_plane.mjs', [], 'Flugphysik (alle Szenarien)'], ['cmp_damage.mjs', [], 'Schaden'], ['cmp_pose.mjs', [], 'Pose'],
+  ['cmp_weather.mjs', [], 'Wetter + Radar'], ['cmp_metar.mjs', [], 'METAR / loadLive'], ['cmp_radar.mjs', [], 'Radar-Analyse'], ['cmp_snowmap.mjs', [], 'Schneekarte'], ['cmp_workers.mjs', [], 'Radar-/Schnee-Worker'],
+  ['cmp_nav.mjs', [], 'Flughäfen + Navigation'], ['cmp_afgeo.mjs', [], 'Flugplatz-Geometrie'], ['cmp_traffic.mjs', [], 'Rollverkehr'], ['cmp_atc.mjs', [], 'Flugfunk'],
+  ['cmp_crash.mjs', [], 'Absturz'], ['cmp_destruct.mjs', [], 'Zerstörung'], ['cmp_birds.mjs', [], 'Vögel'], ['cmp_cockpit.mjs', ['c172', 'dr400'], 'Cockpit'],
+  ['cmp_ocean.mjs', [], 'Ozean (Spektrum, Schnee)'], ['cmp_oceangpu.mjs', [], 'Ozean GPU (Mock-Device)'], ['cmp_tilebuild.mjs', [], 'Terrain-Kacheln'], ['cmp_wgsl.mjs', [], 'Shader-Texte (WGSL)'], ['cmp_renderer.mjs', [], 'Renderer (Mock-Device)'], ['cmp_terrain.mjs', [], 'Terrain (Welt, Worker, Nachtlichter)'], ['cmp_ui.mjs', [], 'UI-Zeichnen, Icons'], ['cmp_tutorial.mjs', [], 'Flugschule'], ['cmp_worldmap.mjs', [], 'Weltkarte'], ['cmp_minimap.mjs', [], 'Minimap'], ['cmp_touch.mjs', [], 'Touch-Steuerung'], ['cmp_weather_ui.mjs', [], 'Wetter-Panel'], ['cmp_controls_ui.mjs', [], 'Tastenbelegung'], ['cmp_career_ui.mjs', [], 'Karriere-Pane'], ['cmp_hangar.mjs', [], 'Hangar'], ['cmp_mission_ui.mjs', [], 'Missionen und Editor'], ['cmp_audio.mjs', [], 'Audio (Synth, Listener)'], ['cmp_detail.mjs', [], 'Detail: Gebäude, Bäume, Straßen, Verkehr'], ['cmp_detail_layer.mjs', [], 'Detail-Ebene (Mock-Device)'], ['cmp_fg.mjs', [], 'FlightGear: XML, Import, Zip'], ['cmp_fg2.mjs', [], 'FlightGear: JSBSim, YASim, Fit'], ['cmp_fgmodel.mjs', [], 'FlightGear: 3D-Modell'], ['cmp_airfield.mjs', [], 'Flugplatz-Ebene'], ['cmp_layers.mjs', [], 'Ebenen: Partikel, Trümmer, Vögel, AO, Niederschlag, Wolken'],
+  ['cmp_mission.mjs', [], 'Missionen'], ['cmp_career.mjs', [], 'Karriere'], ['cmp_bindings.mjs', [], 'Belegung'], ['cmp_proxy.mjs', [], 'Proxy-Regeln'], ['cmp_live.mjs', [], 'Live-Verkehr + Orte'],
+];
+const tbody = document.getElementById('suites');
+const rows = SUITES.map(([s, a, label], i) => {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td class="st idle">bereit</td><td><span class="name">${label}<small>${s}${a.length ? ' ' + a.join(' ') : ''}</small></span><pre hidden></pre></td><td class="t"></td><td><button>Start</button></td>`;
+  tbody.appendChild(tr);
+  const r = { s, a, label, tr, st: tr.querySelector('.st'), pre: tr.querySelector('pre'), t: tr.querySelector('.t'), btn: tr.querySelector('button'), state: 'idle', id: 'r' + i };
+  tr.querySelector('.name').onclick = () => (r.pre.hidden = !r.pre.hidden);
+  r.btn.onclick = () => run(r);
+  return r;
+});
+const sum = () => {
+  const n = (k) => rows.filter((r) => r.state === k).length;
+  document.getElementById('sum').textContent = `${n('ok')} gleich · ${n('bad')} abweichend · ${n('run')} läuft · ${n('idle')} offen`;
+};
+sum();
+const waiting = new Map();
+addEventListener('message', (e) => {
+  const m = e.data;
+  if (!m || !m.qtxTest) return;
+  const r = waiting.get(m.id);
+  if (!r) return;
+  if (m.kind === 'done') return r.finish();
+  r.log.push(m.text);
+  if (/^DIFF|^MISS/.test(m.text) || m.kind === 'crash' || m.kind === 'error') r.bad = true;
+  if (/^OK/.test(m.text)) r.oks++;
+  r.pre.textContent = r.log.join('\n');
+});
+function run(r) {
+  return new Promise((resolve) => {
+    r.state = 'run'; r.st.className = 'st run'; r.st.textContent = 'läuft…'; r.log = []; r.bad = false; r.oks = 0; r.pre.textContent = '';
+    r.btn.disabled = true; sum();
+    const t0 = performance.now();
+    const f = document.createElement('iframe');
+    const q = new URLSearchParams({ s: r.s, id: r.id });
+    for (const a of r.a) q.append('a', a);
+    f.src = 'testframe.html?' + q;
+    r.finish = () => {
+      waiting.delete(r.id);
+      const last = r.log.join('\n');
+      const bad = r.bad || /\d+ difference\(s\)|mismatches [1-9]/.test(last);
+      r.state = bad ? 'bad' : 'ok';
+      r.st.className = 'st ' + (bad ? 'bad' : 'ok');
+      r.st.textContent = bad ? '✗ abweichend' : `✓ gleich (${r.oks})`;
+      r.t.textContent = ((performance.now() - t0) / 1000).toFixed(1) + ' s';
+      if (bad) r.pre.hidden = false;
+      r.btn.disabled = false;
+      f.remove();
+      sum();
+      resolve();
+    };
+    waiting.set(r.id, r);
+    document.body.appendChild(f);
+  });
+}
+const runList = async (list) => { for (const r of list) await run(r); };
+document.getElementById('runAll').onclick = () => runList(rows);
+document.getElementById('runFailed').onclick = () => runList(rows.filter((r) => r.state === 'bad'));
+// test.html?run=all starts every comparison at once (headless checks: the results land in #done)
+if (new URLSearchParams(location.search).get('run') === 'all')
+  runList(rows).then(() => {
+    const d = document.createElement('pre');
+    d.id = 'done';
+    d.textContent = rows.map((r) => `${r.state.toUpperCase().padEnd(4)} ${r.label} (${r.t.textContent})${r.state === 'bad' ? '\n' + r.log.filter((l) => /^DIFF|difference|Error|at /.test(l)).slice(0, 8).join('\n') : ''}`).join('\n');
+    document.body.appendChild(d);
+  });
+
+// ---------------------------------------------------------------- the live services, through the ported units
+const Q = globalThis.__sw;
+const $ = (id) => document.getElementById(id);
+const ll = () => [Number($('lat').value), Number($('lon').value)];
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+const busy = (id) => ($(id).innerHTML = '<span class="run">frage ab…</span>');
+const fail = (id, e) => ($(id).innerHTML = `<span class="bad">Fehler: ${esc(e?.message || e)}</span>`);
+const G = await import('/NativeJS/src/geo.js');
+const live = {
+  async wx() {
+    busy('wx');
+    const [lat, lon] = ll();
+    const r = await Q.loadLive(lat, lon);
+    if (typeof r === 'string') throw new Error(r.replace(/^ERR /, ''));
+    // [clouds, base, depth, alto, storms, showersOnly, haze, wind, windFrom, gusts, qnh, rain, freezing, live, station, info, raw, liveAt, liveTime]
+    $('wx').innerHTML = `<b>${esc(r[15])}</b><br>Wolken ${Math.round(r[0] * 100)} % ab ${Math.round(r[1])} m · Gewitter ${r[4].toFixed(2)} · Wind ${Math.round(r[8])}°/${(r[7] * 1.94384).toFixed(0)} kt · QNH ${r[10] ?? '–'}`
+      + (r[16] ? `<br><code>${esc(r[16])}</code>` : '<br>(Open-Meteo-Modell: keine METAR-Station in 60 km oder Proxy nicht erreichbar)');
+  },
+  radar() {
+    busy('radar');
+    const [lat, lon] = ll();
+    return new Promise((ok, no) => {
+      const w = Q.spawnWorker('radar');
+      const t = setTimeout(() => (w.terminate(), no(new Error('keine Antwort in 60 s'))), 60000);
+      w.onmessage = (m) => {
+        clearTimeout(t); w.terminate();
+        if (m.data.error) return no(new Error(m.data.error));
+        const r = m.data.radar;
+        const lines = r.cells.filter((c) => c.len > 0).length, sup = r.cells.filter((c) => c.age === 2).length;
+        $('radar').innerHTML = `<b>${r.cells.length} Zellen</b> (${lines} Linien, ${sup} Superzellen) · ${r.here ? 'Radar sieht hier' : 'hier kein Radar'} · Regendecke ${r.deck ? Math.round(r.deck.amount * 100) + ' %' : 'keine'} · Bild ${Math.round(Date.now() / 1000 - r.time)} s alt`
+          + (r.cells.length ? '<br>' + r.cells.slice(0, 6).map((c) => `${c.lat.toFixed(2)}/${c.lon.toFixed(2)} ${c.peak.toFixed(0)} dBZ r${c.rad.toFixed(1)} km`).join(' · ') : '');
+        ok();
+      };
+      w.onerror = (e) => (clearTimeout(t), w.terminate(), no(new Error(e.message || 'Worker-Fehler')));
+      w.postMessage({ lat, lon });
+    });
+  },
+  snow() {
+    busy('snow');
+    const [lat, lon] = ll();
+    const at = G.llaToPos((lat * Math.PI) / 180, (lon * Math.PI) / 180, 0);
+    return new Promise((ok, no) => {
+      const w = Q.spawnWorker('snow');
+      const t = setTimeout(() => (w.terminate(), no(new Error('keine Antwort in 180 s'))), 180000);
+      w.onmessage = (m) => {
+        clearTimeout(t); w.terminate();
+        if (m.data.error) return no(new Error(m.data.error));
+        const map = m.data.map;
+        let snow = 0, known = 0;
+        for (let i = 0; i < map.length; i += 2) { if (map[i] > 0) snow++; if (map[i + 1] > 0) known++; }
+        $('snow').innerHTML = `<b>Analyse ${m.data.y}, Tag ${m.data.d}</b> · ${snow} von ${map.length / 2} Texeln mit Schnee, ${known} mit Aussage (1000 × 1000 km um den Punkt)`;
+        ok();
+      };
+      w.onerror = (e) => (clearTimeout(t), w.terminate(), no(new Error(e.message || 'Worker-Fehler')));
+      w.postMessage({ at, base: location.href });
+    });
+  },
+  async adsb() {
+    busy('adsb');
+    const [lat, lon] = ll();
+    const r = await Q.proxyFetch('adsb', { lat: lat.toFixed(3), lon: lon.toFixed(3), r: '60' });
+    const list = Q.parseAdsb(await r.json());
+    list.sort((a, b) => a.altM - b.altM);
+    $('adsb').innerHTML = `<b>${list.length} Flugzeuge in 60 NM</b><br>` + list.slice(0, 12).map((a) => `${esc(a.call)} ${esc(a.ty || '?')} ${Math.round(a.altM * 3.28084)} ft ${Math.round(a.gs * 1.94384)} kt`).join(' · ');
+  },
+  async places() {
+    busy('places');
+    const [lat, lon] = ll();
+    const [found, here] = await Promise.all([Q.searchPlaces($('place').value, 6), Q.placeName(lat, lon)]);
+    $('places').innerHTML = `Hier: <b>${esc(here ?? '–')}</b><br>` + (found.length ? found.map((p) => `<b>${esc(p.name)}</b> ${esc(p.detail)} (${p.lat.toFixed(3)}, ${p.lon.toFixed(3)})`).join('<br>') : 'nichts gefunden');
+  },
+};
+for (const b of document.querySelectorAll('[data-live]')) b.onclick = () => live[b.dataset.live]().catch((e) => fail(b.dataset.live === 'wx' ? 'wx' : b.dataset.live, e));
+$('liveAll').onclick = async () => { for (const k of Object.keys(live)) await live[k]().catch((e) => fail(k, e)); };
+// test.html?run=live asks every service at once (headless checks: the answers land in #done)
+if (new URLSearchParams(location.search).get('run') === 'live')
+  $('liveAll').onclick().then(() => {
+    const d = document.createElement('pre');
+    d.id = 'done';
+    d.textContent = Object.keys(live).map((k) => `${k}: ${$(k).innerText}`).join('\n');
+    document.body.appendChild(d);
+  });
+</script>
+</body>
+</html>

@@ -60,7 +60,7 @@ function NewSet: Variant;                     // new Set()
 function NewWeakMap: Variant;                 // new WeakMap()
 function ObjKeys(v: Variant): TStrArray;
 function ObjAssign(target, src: Variant): Variant;
-function TypeOf(v: Variant): String;
+function JTypeOf(v: Variant): String;
 function JStr(v: Variant): String;            // String(v)
 function JNum(v: Variant): Float;             // Number(v)
 function ParseFloatJS(const s: String): Float;
@@ -355,7 +355,7 @@ begin
   asm @result = Object.assign(@target, @src); end;
 end;
 
-function TypeOf(v: Variant): String;
+function JTypeOf(v: Variant): String;
 begin
   asm @result = typeof @v; end;
 end;
